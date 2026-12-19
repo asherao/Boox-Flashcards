@@ -62,6 +62,7 @@ fun BooxInkCanvas(
     penColor: Int = 0xFF000000.toInt(),
     pressureLight: Float = 0.1f,
     pressureHard: Float = 0.9f,
+    eraserRadius: Float = 0.03f,
     onInkChange: (Ink) -> Unit,
     onDiag: (String) -> Unit,
     onUndoGesture: () -> Unit = {},
@@ -78,7 +79,7 @@ fun BooxInkCanvas(
             view.setArmed(armed)
             view.onStroke = { stroke -> onInkChange(ink.copy(strokes = ink.strokes + stroke)) }
             view.onErase = { points ->
-                val kept = ink.strokes.filter { stroke -> !strokeTouched(stroke, points) }
+                val kept = ink.strokes.filter { stroke -> !strokeTouched(stroke, points, eraserRadius) }
                 if (kept.size != ink.strokes.size) onInkChange(ink.copy(strokes = kept))
             }
             view.onDiag = onDiag
@@ -88,14 +89,14 @@ fun BooxInkCanvas(
     )
 }
 
-private fun strokeTouched(stroke: InkStroke, erasePoints: List<Float>): Boolean {
+private fun strokeTouched(stroke: InkStroke, erasePoints: List<Float>, radius: Float): Boolean {
     var i = 0
     while (i + 1 < stroke.p.size) {
         var j = 0
         while (j + 1 < erasePoints.size) {
             val dx = stroke.p[i] - erasePoints[j]
             val dy = stroke.p[i + 1] - erasePoints[j + 1]
-            if (dx * dx + dy * dy < 0.0009f) return true
+            if (dx * dx + dy * dy < radius * radius) return true
             j += 2
         }
         i += 2
@@ -205,8 +206,37 @@ private class RawInkView(context: Context) : View(context) {
         canvas.drawColor(Color.WHITE)
         val w = width.toFloat()
         if (w <= 0f) return
+        drawTemplate(canvas, w)
         for (stroke in ink.strokes) drawStroke(canvas, stroke, w)
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), borderPaint)
+    }
+
+    private val templatePaint = Paint().apply {
+        color = 0xFFB0B0B0.toInt(); strokeWidth = 1f; style = Paint.Style.STROKE
+    }
+    private val dotTemplatePaint = Paint().apply {
+        color = 0xFFB0B0B0.toInt(); style = Paint.Style.FILL
+    }
+
+    private fun drawTemplate(canvas: Canvas, w: Float) {
+        if (ink.bg == 0) return
+        val spacing = w * when (ink.bgSize) { 0 -> 0.045f; 2 -> 0.11f; else -> 0.07f }
+        val h = height.toFloat()
+        var y = spacing
+        while (y < h) {
+            when (ink.bg) {
+                1, 2 -> canvas.drawLine(0f, y, w, y, templatePaint)
+                3 -> {
+                    var x = spacing
+                    while (x < w) { canvas.drawCircle(x, y, 2f, dotTemplatePaint); x += spacing }
+                }
+            }
+            y += spacing
+        }
+        if (ink.bg == 2) {
+            var x = spacing
+            while (x < w) { canvas.drawLine(x, 0f, x, h, templatePaint); x += spacing }
+        }
     }
 
     private fun drawStroke(canvas: Canvas, stroke: InkStroke, w: Float) {
@@ -286,7 +316,9 @@ private class RawInkView(context: Context) : View(context) {
         h.setLimitRect(Rect(0, 0, width, height), ArrayList())
         h.setStrokeWidth((width * penWidth).coerceAtLeast(1f))
         h.setStrokeColor(penColor)
-        h.setStrokeStyle(TouchHelper.STROKE_STYLE_PENCIL)
+        // Fountain style renders live pressure variation in firmware;
+        // pencil style is fixed-width until the stroke commits.
+        h.setStrokeStyle(TouchHelper.STROKE_STYLE_FOUNTAIN)
     }
 
     private fun disarm() {

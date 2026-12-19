@@ -46,6 +46,7 @@ data class DeckFile(
                     "That file has an invalid card ease."
                 }
                 require(card.reps >= 0 && card.lapses >= 0) { "That file has invalid card counts." }
+                require(card.name.length <= 200) { "That file has a card name that is too long." }
                 card.front.validateSide()
                 card.back.validateSide()
             }
@@ -55,6 +56,7 @@ data class DeckFile(
 
 private fun Ink.validateSide() {
     require(aspect.isFinite() && aspect in 0.2f..5f) { "That file has an invalid card size." }
+    require(bg in 0..3 && bgSize in 0..2) { "That file has an invalid card template." }
     require(strokes.size <= DeckFile.MAX_STROKES_PER_SIDE) { "That file has a card with too many strokes." }
     for (stroke in strokes) {
         require(stroke.p.size in 2..DeckFile.MAX_POINTS_PER_STROKE && stroke.p.size % 2 == 0) {
@@ -68,7 +70,14 @@ private fun Ink.validateSide() {
 }
 
 @Serializable
-data class DeckDto(val id: String, val name: String, val createdAt: Long, val cards: List<CardDto> = emptyList())
+data class DeckDto(
+    val id: String,
+    val name: String,
+    val createdAt: Long,
+    val cards: List<CardDto> = emptyList(),
+    val bg: Int = 0,
+    val bgSize: Int = 1,
+)
 
 @Serializable
 data class CardDto(
@@ -82,4 +91,5 @@ data class CardDto(
     val ease: Double,
     val reps: Int,
     val lapses: Int,
+    val name: String = "",
 )

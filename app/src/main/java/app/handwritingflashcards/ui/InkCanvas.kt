@@ -40,6 +40,7 @@ fun InkCanvas(
     penColor: Int = 0xFF000000.toInt(),
     pressureLight: Float = 0.1f,
     pressureHard: Float = 0.9f,
+    eraserRadius: Float = 0.03f,
     onInkChange: (Ink) -> Unit = {},
 ) {
     var live by remember { mutableStateOf(emptyList<Float>()) }
@@ -70,7 +71,7 @@ fun InkCanvas(
                     while (!hit && i + 1 < stroke.p.size) {
                         val dx = stroke.p[i] - p.x
                         val dy = stroke.p[i + 1] - p.y
-                        if (dx * dx + dy * dy < 0.0009f) hit = true
+                        if (dx * dx + dy * dy < eraserRadius * eraserRadius) hit = true
                         i += 2
                     }
                     !hit
@@ -126,6 +127,7 @@ fun InkCanvas(
 
     Canvas(modifier.aspectRatio(ink.aspect).background(Color.White).border(2.dp, Color.Black).then(input)) {
         val w = size.width
+        drawTemplate(ink, w)
         ink.strokes.forEach { drawStroke(it, w, pressureLight, pressureHard) }
         if (live.isNotEmpty()) drawStroke(InkStroke(live, w = penWidth, c = penColor), w, pressureLight, pressureHard)
     }
@@ -150,5 +152,28 @@ private fun DrawScope.drawStroke(stroke: InkStroke, w: Float, light: Float, hard
             cap = StrokeCap.Round,
         )
         i += 2
+    }
+}
+
+
+private fun DrawScope.drawTemplate(ink: Ink, w: Float) {
+    if (ink.bg == 0) return
+    val spacing = w * when (ink.bgSize) { 0 -> 0.045f; 2 -> 0.11f; else -> 0.07f }
+    val color = Color(0xFFB0B0B0)
+    val h = size.height
+    var y = spacing
+    while (y < h) {
+        when (ink.bg) {
+            1, 2 -> drawLine(color, Offset(0f, y), Offset(w, y), strokeWidth = 1f)
+            3 -> {
+                var x = spacing
+                while (x < w) { drawCircle(color, 2f, Offset(x, y)); x += spacing }
+            }
+        }
+        y += spacing
+    }
+    if (ink.bg == 2) {
+        var x = spacing
+        while (x < w) { drawLine(color, Offset(x, 0f), Offset(x, h), strokeWidth = 1f); x += spacing }
     }
 }

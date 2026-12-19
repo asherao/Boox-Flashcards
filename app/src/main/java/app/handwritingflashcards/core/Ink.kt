@@ -28,9 +28,18 @@ data class InkStroke(
     }
 }
 
-/** A handwritten card side. [aspect] is width / height. */
+/**
+ * A handwritten card side. [aspect] is width / height. [bg] is the paper
+ * template (0 none, 1 lines, 2 grid, 3 dots), [bgSize] its spacing
+ * (0 small, 1 medium, 2 large).
+ */
 @Serializable
-data class Ink(val aspect: Float = 1.5f, val strokes: List<InkStroke> = emptyList()) {
+data class Ink(
+    val aspect: Float = 1.5f,
+    val strokes: List<InkStroke> = emptyList(),
+    val bg: Int = 0,
+    val bgSize: Int = 1,
+) {
     val isEmpty: Boolean get() = strokes.isEmpty()
     fun undo(): Ink = copy(strokes = strokes.dropLast(1))
     fun clear(): Ink = copy(strokes = emptyList())

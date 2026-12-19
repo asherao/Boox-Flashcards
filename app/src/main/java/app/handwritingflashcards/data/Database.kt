@@ -12,11 +12,20 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import app.handwritingflashcards.core.SrsState
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "decks")
-data class DeckEntity(@PrimaryKey val id: String, val name: String, val createdAt: Long)
+data class DeckEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val createdAt: Long,
+    /** Default paper template for new cards (see core.Ink bg/bgSize). */
+    val bg: Int = 0,
+    val bgSize: Int = 1,
+)
 
 @Entity(
     tableName = "cards",
@@ -36,6 +45,7 @@ data class CardEntity(
     val ease: Double,
     val reps: Int,
     val lapses: Int,
+    val name: String = "",
 ) {
     fun srs() = SrsState(reps, intervalDays, ease, lapses)
 }
@@ -76,6 +86,12 @@ interface FlashDao {
     @Query("UPDATE decks SET name = :name WHERE id = :id")
     suspend fun renameDeck(id: String, name: String)
 
+    @Query("SELECT * FROM decks WHERE id = :id")
+    suspend fun deck(id: String): DeckEntity?
+
+    @Query("UPDATE decks SET bg = :bg, bgSize = :bgSize WHERE id = :id")
+    suspend fun setDeckTemplate(id: String, bg: Int, bgSize: Int)
+
     @Query("DELETE FROM decks WHERE id = :id")
     suspend fun deleteDeck(id: String)
 
@@ -83,7 +99,7 @@ interface FlashDao {
     suspend fun deleteCard(id: String)
 }
 
-@Database(entities = [DeckEntity::class, CardEntity::class], version = 1, exportSchema = false)
+@Database(entities = [DeckEntity::class, CardEntity::class], version = 3, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun dao(): FlashDao
 
@@ -92,7 +108,23 @@ abstract class AppDatabase : RoomDatabase() {
 
         fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "flashcards.db")
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build().also { instance = it }
         }
+    }
+}
+
+
+private val MIGRATION_1_2 = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE cards ADD COLUMN name TEXT NOT NULL DEFAULT ''")
+    }
+}
+
+
+private val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE decks ADD COLUMN bg INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE decks ADD COLUMN bgSize INTEGER NOT NULL DEFAULT 1")
     }
 }

@@ -3,6 +3,24 @@
 All notable changes are documented here. Format based on [Keep a Changelog](https://keepachangelog.com/),
 versioning follows [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] - Unreleased
+
+### Fixed
+- Live stroke thickness on Boox: raw ink now uses the fountain stroke style, which the firmware
+  renders with live pressure variation instead of fixed width until pen lift.
+- Finger mode works again: turning it on switches the editor to the standard canvas.
+- Pen and BG tools in two uniform vertical columns right of the canvas, with a swap button
+  spanning their bottom that moves the columns to the other side.
+- Redo button next to Undo (per side; drawing a new stroke clears the redo stack).
+- Eraser sizes S/M/L in the Pen column.
+- Portrait: Pen/BG tools move to uniform rows at the bottom instead of side columns.
+- Default paper template per deck: "Deck default" in the BG column; new cards inherit it.
+- Cards can be named (optional name field in the editor, shown in the card list; included in
+  export/import) and duplicated from the card list (copy starts fresh, due today). Decks can be duplicated too
+  (name + " copy", cards copied fresh).
+- Paper templates per card side: None/Lines/Grid/Dots with S/M/L spacing, uniform vertical
+  buttons right of the canvas; shown in editor and study.
+
 ## [0.4.0] - Unreleased
 
 ### Added

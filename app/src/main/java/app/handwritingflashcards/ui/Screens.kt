@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -26,6 +27,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.zIndex
@@ -77,20 +81,31 @@ fun App(vm: MainViewModel, onExport: () -> Unit, onImport: () -> Unit) {
                         onEdit = { vm.open(Screen.Edit(s.deckId, it.id)) },
                         onRenameDeck = { vm.renameDeck(s.deckId, it) },
                         onDeleteDeck = { vm.deleteDeck(s.deckId) },
+                        onDuplicate = vm::duplicateCard,
+                        onDuplicateDeck = { vm.duplicateDeck(s.deckId) },
                     )
                 }
                 is Screen.Edit -> {
                     var card by remember(s) { mutableStateOf<CardEntity?>(null) }
-                    var ready by remember(s) { mutableStateOf(s.cardId == null) }
-                    LaunchedEffect(s) { if (s.cardId != null) { card = vm.loadCard(s.cardId); ready = true } }
+                    var deckBg by remember(s) { mutableIntStateOf(0) }
+                    var deckBgSize by remember(s) { mutableIntStateOf(1) }
+                    var ready by remember(s) { mutableStateOf(false) }
+                    LaunchedEffect(s) {
+                        if (s.cardId != null) card = vm.loadCard(s.cardId)
+                        vm.loadDeck(s.deckId)?.let { deckBg = it.bg; deckBgSize = it.bgSize }
+                        ready = true
+                    }
                     if (ready) EditScreen(
                         card, vm::back,
-                        onSave = { f, b -> vm.saveCard(s.deckId, s.cardId, f, b) },
+                        onSave = { f, b, n -> vm.saveCard(s.deckId, s.cardId, f, b, n) },
                         onDelete = { s.cardId?.let(vm::deleteCard) },
                         rawInkEnabled = vm.rawInkEnabled,
                         onBooxDiag = vm::updateBooxDiag,
                         pressureLight = vm.pressureLight,
                         pressureHard = vm.pressureHard,
+                        defaultBg = deckBg,
+                        defaultBgSize = deckBgSize,
+                        onSetDeckDefault = { bg, size -> vm.setDeckDefaultTemplate(s.deckId, bg, size) },
                     )
                 }
                 is Screen.Study -> StudyScreen(vm.study, vm::back, vm::reveal, vm::rate)
@@ -190,7 +205,7 @@ fun SettingsScreen(
             PressurePad("Hard press", pressureHard, Modifier.weight(1f), onPressureHard)
         }
         Spacer(Modifier.weight(1f))
-        EText("Version 0.4.0")
+        EText("Version 0.5.0")
     }
 }
 
@@ -198,7 +213,7 @@ fun SettingsScreen(
 private fun PressurePad(label: String, value: Float, modifier: Modifier, onCapture: (Float) -> Unit) {
     Box(
         modifier
-            .height(96.dp)
+            .height(48.dp)
             .border(2.dp, Eink.Black)
             .pointerInput(Unit) {
                 awaitEachGesture {
@@ -232,6 +247,8 @@ fun CardsScreen(
     onEdit: (CardEntity) -> Unit,
     onRenameDeck: (String) -> Unit,
     onDeleteDeck: () -> Unit,
+    onDuplicate: (CardEntity) -> Unit = {},
+    onDuplicateDeck: () -> Unit = {},
 ) {
     var armed by remember { mutableStateOf(false) }
     var rename by remember(deckName) { mutableStateOf(deckName) }
@@ -247,6 +264,8 @@ fun CardsScreen(
                 enabled = rename.isNotBlank() && rename.trim() != deckName,
             )
         }
+        Spacer(Modifier.height(8.dp))
+        EButton("Duplicate deck", onDuplicateDeck, Modifier.fillMaxWidth())
         if (cards.isEmpty()) EText("No cards yet.", Modifier.padding(vertical = 12.dp))
         BoxWithConstraints(Modifier.weight(1f)) {
         val pageSize = maxOf(1, ((maxHeight.value - 72) / 124).toInt())
@@ -260,14 +279,17 @@ fun CardsScreen(
                     )
                 }
                 val d = c.dueDay - today
-                EText(
-                    (if (flipped) "Back · " else "Front · ") + when {
-                        d <= 0 -> "Due now"
-                        d == 1L -> "Due tomorrow"
-                        else -> "Due in $d days"
-                    },
-                    Modifier.weight(1f),
-                )
+                Column(Modifier.weight(1f)) {
+                    if (c.name.isNotBlank()) EText(c.name, bold = true)
+                    EText(
+                        (if (flipped) "Back · " else "Front · ") + when {
+                            d <= 0 -> "Due now"
+                            d == 1L -> "Due tomorrow"
+                            else -> "Due in $d days"
+                        },
+                    )
+                }
+                EButton("Duplicate", { onDuplicate(c) })
                 EButton("Edit", { onEdit(c) })
             }
         }
@@ -284,15 +306,19 @@ fun CardsScreen(
 fun EditScreen(
     initial: CardEntity?,
     onBack: () -> Unit,
-    onSave: (Ink, Ink) -> Unit,
+    onSave: (Ink, Ink, String) -> Unit,
     onDelete: () -> Unit,
     rawInkEnabled: Boolean = true,
     onBooxDiag: (String) -> Unit = {},
     pressureLight: Float = 0.1f,
     pressureHard: Float = 0.9f,
+    defaultBg: Int = 0,
+    defaultBgSize: Int = 1,
+    onSetDeckDefault: (Int, Int) -> Unit = { _, _ -> },
 ) {
-    var front by remember { mutableStateOf(initial?.front?.toInk() ?: Ink()) }
-    var back by remember { mutableStateOf(initial?.back?.toInk() ?: Ink()) }
+    var cardName by remember { mutableStateOf(initial?.name ?: "") }
+    var front by remember { mutableStateOf(initial?.front?.toInk() ?: Ink(bg = defaultBg, bgSize = defaultBgSize)) }
+    var back by remember { mutableStateOf(initial?.back?.toInk() ?: Ink(bg = defaultBg, bgSize = defaultBgSize)) }
     var side by remember { mutableIntStateOf(0) }
     var finger by remember { mutableStateOf(false) }
     var armed by remember { mutableStateOf(false) }
@@ -304,10 +330,31 @@ fun EditScreen(
     var hoverArmed by remember { mutableStateOf(false) }
     var penWidth by remember { mutableStateOf(0.005f) }
     var penColor by remember { mutableStateOf(0xFF000000.toInt()) }
-    val useRawInk = rawInkEnabled && !rawFailed && isOnyxDevice()
+    var toolsLeft by remember { mutableStateOf(false) }
+    var eraserRadius by remember { mutableStateOf(0.03f) }
+    val portrait = LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
+    val useRawInk = rawInkEnabled && !rawFailed && !finger && isOnyxDevice()
+    var frontRedo by remember { mutableStateOf<List<Ink>>(emptyList()) }
+    var backRedo by remember { mutableStateOf<List<Ink>>(emptyList()) }
     val current = if (side == 0) front else back
-    fun update(i: Ink) { if (side == 0) front = i else back = i; clearArmed = false; discardArmed = false }
-    val dirty = front != (initial?.front?.toInk() ?: Ink()) || back != (initial?.back?.toInk() ?: Ink())
+    val redoStack = if (side == 0) frontRedo else backRedo
+    fun update(i: Ink) {
+        if (side == 0) { front = i; frontRedo = emptyList() } else { back = i; backRedo = emptyList() }
+        clearArmed = false; discardArmed = false
+    }
+    fun undo() {
+        if (current.isEmpty) return
+        if (side == 0) { frontRedo = frontRedo + front; front = front.undo() }
+        else { backRedo = backRedo + back; back = back.undo() }
+        clearArmed = false; discardArmed = false
+    }
+    fun redo() {
+        val next = redoStack.lastOrNull() ?: return
+        if (side == 0) { frontRedo = frontRedo.dropLast(1); front = next }
+        else { backRedo = backRedo.dropLast(1); back = next }
+        clearArmed = false; discardArmed = false
+    }
+    val dirty = cardName.trim() != (initial?.name ?: "") || front != (initial?.front?.toInk() ?: Ink()) || back != (initial?.back?.toInk() ?: Ink())
     fun guardedBack() {
         if (dirty && !discardArmed) discardArmed = true else onBack()
     }
@@ -324,8 +371,13 @@ fun EditScreen(
                 EButton("Front", { side = 0 }, Modifier.weight(1f), filled = side == 0)
                 EButton("Back", { side = 1 }, Modifier.weight(1f), filled = side == 1)
             }
+            EField(cardName, { cardName = it }, "Card name (optional)", Modifier.fillMaxWidth())
         }
-        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+        CompositionLocalProvider(
+            LocalLayoutDirection provides if (toolsLeft) LayoutDirection.Rtl else LayoutDirection.Ltr
+        ) {
+        Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxSize()) {
             val canvasWidth = minOf(maxWidth, maxHeight * current.aspect)
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 if (useRawInk) {
@@ -337,35 +389,96 @@ fun EditScreen(
                         penColor = penColor,
                         pressureLight = pressureLight,
                         pressureHard = pressureHard,
+                        eraserRadius = eraserRadius,
                         onInkChange = { update(it) },
                         onDiag = { diag ->
                             onBooxDiag(diag)
                             if ("FAILED" in diag || "error" in diag) rawFailed = true
                         },
-                        onUndoGesture = { update(current.undo()) },
+                        onUndoGesture = { undo() },
                         onHover = { inside -> hoverArmed = inside },
                     )
                 } else {
-                    InkCanvas(current, Modifier.width(canvasWidth), editable = true, allowTouch = finger, penWidth = penWidth, penColor = penColor, pressureLight = pressureLight, pressureHard = pressureHard, onInkChange = { update(it) })
+                    InkCanvas(current, Modifier.width(canvasWidth), editable = true, allowTouch = finger, penWidth = penWidth, penColor = penColor, pressureLight = pressureLight, pressureHard = pressureHard, eraserRadius = eraserRadius, onInkChange = { update(it) })
                 }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            EText("Pen:")
-            listOf("S" to 0.003f, "M" to 0.005f, "L" to 0.0085f).forEach { (label, w) ->
-                EButton(label, { penWidth = w }, filled = penWidth == w)
-            }
+        if (!portrait) Column(Modifier.width(204.dp).zIndex(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(
+            Modifier.width(96.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            EText("Pen", bold = true)
             listOf(
                 "Black" to 0xFF000000.toInt(),
                 "Blue" to 0xFF1D4ED8.toInt(),
                 "Red" to 0xFFB91C1C.toInt(),
                 "Green" to 0xFF15803D.toInt(),
             ).forEach { (label, c) ->
-                EButton(label, { penColor = c }, filled = penColor == c)
+                EButton(label, { penColor = c }, Modifier.fillMaxWidth(), filled = penColor == c)
+            }
+            listOf("S" to 0.003f, "M" to 0.005f, "L" to 0.0085f).forEach { (label, w) ->
+                EButton(label, { penWidth = w }, Modifier.fillMaxWidth(), filled = penWidth == w)
+            }
+            EText("Eraser", bold = true)
+            listOf("S" to 0.015f, "M" to 0.03f, "L" to 0.06f).forEach { (label, r) ->
+                EButton(label, { eraserRadius = r }, Modifier.fillMaxWidth(), filled = eraserRadius == r)
+            }
+        }
+        Column(
+            Modifier.width(96.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            EText("BG", bold = true)
+            listOf("Lines" to 1, "Grid" to 2, "Dots" to 3, "None" to 0).forEach { (label, bg) ->
+                EButton(label, { update(current.copy(bg = bg)) }, Modifier.fillMaxWidth(), filled = current.bg == bg)
+            }
+            listOf("S" to 0, "M" to 1, "L" to 2).forEach { (label, size) ->
+                EButton(label, { update(current.copy(bgSize = size)) }, Modifier.fillMaxWidth(), filled = current.bgSize == size)
+            }
+            EButton("Deck default", { onSetDeckDefault(current.bg, current.bgSize) }, Modifier.fillMaxWidth())
+        }
+        }
+        EButton("\u2194", { toolsLeft = !toolsLeft }, Modifier.fillMaxWidth())
+        }
+        }
+        }
+        if (portrait) Column(Modifier.zIndex(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                EText("Pen", bold = true)
+                listOf(
+                    "Black" to 0xFF000000.toInt(), "Blue" to 0xFF1D4ED8.toInt(),
+                    "Red" to 0xFFB91C1C.toInt(), "Green" to 0xFF15803D.toInt(),
+                ).forEach { (label, c) ->
+                    EButton(label, { penColor = c }, Modifier.weight(1f), filled = penColor == c)
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                listOf("S" to 0.003f, "M" to 0.005f, "L" to 0.0085f).forEach { (label, w) ->
+                    EButton(label, { penWidth = w }, Modifier.weight(1f), filled = penWidth == w)
+                }
+                EText("Eraser", bold = true)
+                listOf("S" to 0.015f, "M" to 0.03f, "L" to 0.06f).forEach { (label, r) ->
+                    EButton(label, { eraserRadius = r }, Modifier.weight(1f), filled = eraserRadius == r)
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                EText("BG", bold = true)
+                listOf("Lines" to 1, "Grid" to 2, "Dots" to 3, "None" to 0).forEach { (label, bg) ->
+                    EButton(label, { update(current.copy(bg = bg)) }, Modifier.weight(1f), filled = current.bg == bg)
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                listOf("S" to 0, "M" to 1, "L" to 2).forEach { (label, size) ->
+                    EButton(label, { update(current.copy(bgSize = size)) }, Modifier.weight(1f), filled = current.bgSize == size)
+                }
+                EButton("Deck default", { onSetDeckDefault(current.bg, current.bgSize) }, Modifier.weight(2f))
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            EButton("Undo", { update(current.undo()) }, enabled = !current.isEmpty)
+            EButton("Undo", { undo() }, enabled = !current.isEmpty)
+            EButton("Redo", { redo() }, enabled = redoStack.isNotEmpty())
             EButton(
                 if (clearArmed) "Tap again to clear" else "Clear",
                 { if (clearArmed) update(current.clear()) else clearArmed = true },
@@ -388,7 +501,7 @@ fun EditScreen(
         )
         EButton(
             if (saving) "Saving…" else "Save",
-            { saving = true; onSave(front, back) },
+            { saving = true; onSave(front, back, cardName) },
             Modifier.fillMaxWidth(),
             filled = true,
             enabled = !saving && !front.isEmpty && !back.isEmpty,
@@ -415,7 +528,8 @@ fun StudyScreen(state: StudyState?, onBack: () -> Unit, onReveal: () -> Unit, on
                 val card = state.queue[state.index]
                 val frontInk = remember(card.id) { card.front.toInk() }
                 val backInk = remember(card.id) { card.back.toInk() }
-                BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+                Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxSize()) {
                     if (!state.revealed) {
                         val w = minOf(maxWidth, maxHeight * frontInk.aspect)
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

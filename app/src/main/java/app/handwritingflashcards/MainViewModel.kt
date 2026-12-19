@@ -132,11 +132,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun cards(deckId: String) = repo.observeCards(deckId)
     suspend fun loadCard(id: String) = repo.card(id)
+    suspend fun loadDeck(id: String) = repo.deck(id)
+    fun setDeckDefaultTemplate(deckId: String, bg: Int, bgSize: Int) {
+        viewModelScope.launch {
+            repo.setDeckTemplate(deckId, bg, bgSize)
+            notice = "Deck default template set."
+        }
+    }
 
     fun deleteDeck(id: String) { viewModelScope.launch { repo.deleteDeck(id); back() } }
     fun deleteCard(id: String) { viewModelScope.launch { repo.deleteCard(id); back() } }
 
-    fun saveCard(deckId: String, cardId: String?, front: Ink, back: Ink) {
+    fun saveCard(deckId: String, cardId: String?, front: Ink, back: Ink, name: String = "") {
         if (saveInFlight) return
         saveInFlight = true
         viewModelScope.launch {
@@ -148,16 +155,38 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     back()
                     return@launch
                 }
-                val card = existing?.copy(front = front.toJson(), back = back.toJson(), updatedAt = now)
+                val card = existing?.copy(front = front.toJson(), back = back.toJson(), updatedAt = now, name = name.trim())
                     ?: CardEntity(
                         id = UUID.randomUUID().toString(), deckId = deckId, front = front.toJson(), back = back.toJson(),
-                        createdAt = now, updatedAt = now, dueDay = epochDay(), intervalDays = 0, ease = 2.5, reps = 0, lapses = 0,
+                        createdAt = now, updatedAt = now, dueDay = epochDay(), intervalDays = 0, ease = 2.5, reps = 0, lapses = 0, name = name.trim(),
                     )
                 repo.saveCard(card)
                 back()
             } finally {
                 saveInFlight = false
             }
+        }
+    }
+
+    fun duplicateDeck(deckId: String) {
+        viewModelScope.launch {
+            notice = if (repo.duplicateDeck(deckId, epochDay()) != null) "Deck duplicated." else "That deck no longer exists."
+        }
+    }
+
+    /** Copy a card as a fresh new card (SRS reset, due today). */
+    fun duplicateCard(card: CardEntity) {
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            repo.saveCard(
+                card.copy(
+                    id = UUID.randomUUID().toString(),
+                    name = if (card.name.isBlank()) "" else card.name + " copy",
+                    createdAt = now, updatedAt = now, dueDay = epochDay(),
+                    intervalDays = 0, ease = 2.5, reps = 0, lapses = 0,
+                )
+            )
+            notice = "Card duplicated."
         }
     }
 
