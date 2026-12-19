@@ -1,0 +1,227 @@
+package app.handwritingflashcards.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.handwritingflashcards.MainViewModel
+import app.handwritingflashcards.Screen
+import app.handwritingflashcards.StudyState
+import app.handwritingflashcards.core.Ink
+import app.handwritingflashcards.core.Rating
+import app.handwritingflashcards.core.Scheduler
+import app.handwritingflashcards.core.epochDay
+import app.handwritingflashcards.core.toInk
+import app.handwritingflashcards.data.CardEntity
+import app.handwritingflashcards.data.DeckSummary
+
+@Composable
+fun App(vm: MainViewModel, onExport: () -> Unit, onImport: () -> Unit) {
+    val decks by vm.decks.collectAsStateWithLifecycle()
+    BackHandler(enabled = vm.stack.size > 1) { vm.back() }
+
+    Column(Modifier.fillMaxSize().background(Eink.White).safeDrawingPadding()) {
+        Box(Modifier.weight(1f)) {
+            when (val s = vm.screen) {
+                Screen.Decks -> DecksScreen(
+                    decks, vm::createDeck,
+                    onStudy = { vm.startStudy(it.id) },
+                    onCards = { vm.open(Screen.Cards(it.id, it.name)) },
+                    onExport = onExport, onImport = onImport,
+                )
+                is Screen.Cards -> {
+                    val cards by remember(s.deckId) { vm.cards(s.deckId) }.collectAsStateWithLifecycle(initialValue = emptyList())
+                    CardsScreen(
+                        s.deckName, cards, vm::back,
+                        onAdd = { vm.open(Screen.Edit(s.deckId, null)) },
+                        onEdit = { vm.open(Screen.Edit(s.deckId, it.id)) },
+                        onDeleteDeck = { vm.deleteDeck(s.deckId) },
+                    )
+                }
+                is Screen.Edit -> {
+                    var card by remember(s) { mutableStateOf<CardEntity?>(null) }
+                    var ready by remember(s) { mutableStateOf(s.cardId == null) }
+                    LaunchedEffect(s) { if (s.cardId != null) { card = vm.loadCard(s.cardId); ready = true } }
+                    if (ready) EditScreen(
+                        card, vm::back,
+                        onSave = { f, b -> vm.saveCard(s.deckId, s.cardId, f, b) },
+                        onDelete = { s.cardId?.let(vm::deleteCard) },
+                    )
+                }
+                is Screen.Study -> StudyScreen(vm.study, vm::back, vm::reveal, vm::rate)
+            }
+        }
+        vm.notice?.let { NoticeBar(it, vm::dismissNotice) }
+    }
+}
+
+@Composable
+private fun NoticeBar(text: String, onDismiss: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().background(Eink.Black).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        EText(text, Modifier.weight(1f), color = Eink.White)
+        EButton("OK", onDismiss)
+    }
+}
+
+@Composable
+fun DecksScreen(
+    decks: List<DeckSummary>,
+    onCreate: (String) -> Unit,
+    onStudy: (DeckSummary) -> Unit,
+    onCards: (DeckSummary) -> Unit,
+    onExport: () -> Unit,
+    onImport: () -> Unit,
+) {
+    var name by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
+        TopBar("Flashcards") {
+            EButton("Import", onImport)
+            EButton("Export", onExport)
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            EField(name, { name = it }, "New deck name", Modifier.weight(1f))
+            EButton("Add", { onCreate(name.trim()); name = "" }, enabled = name.isNotBlank())
+        }
+        Spacer(Modifier.height(12.dp))
+        if (decks.isEmpty()) EText("No decks yet. Create one above, or import a file.")
+        Paged(decks, pageSize = 6, modifier = Modifier.weight(1f)) { d ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.weight(1f)) {
+                    EText(d.name, size = 20.sp, bold = true)
+                    EText("${d.due} due · ${d.total} cards")
+                }
+                EButton("Study", { onStudy(d) }, filled = true, enabled = d.due > 0)
+                EButton("Cards", { onCards(d) })
+            }
+        }
+    }
+}
+
+@Composable
+fun CardsScreen(
+    deckName: String,
+    cards: List<CardEntity>,
+    onBack: () -> Unit,
+    onAdd: () -> Unit,
+    onEdit: (CardEntity) -> Unit,
+    onDeleteDeck: () -> Unit,
+) {
+    var armed by remember { mutableStateOf(false) }
+    val today = remember { epochDay() }
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
+        TopBar(deckName, onBack) { EButton("New card", onAdd, filled = true) }
+        if (cards.isEmpty()) EText("No cards yet.", Modifier.padding(vertical = 12.dp))
+        Paged(cards, pageSize = 5, modifier = Modifier.weight(1f)) { c ->
+            Row(Modifier.fillMaxWidth().tap { onEdit(c) }, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                InkCanvas(remember(c.front) { c.front.toInk() }, Modifier.width(144.dp))
+                val d = c.dueDay - today
+                EText(
+                    when {
+                        d <= 0 -> "Due now"
+                        d == 1L -> "Due tomorrow"
+                        else -> "Due in $d days"
+                    },
+                )
+            }
+        }
+        EButton(
+            if (armed) "Tap again to delete this deck" else "Delete deck",
+            { if (armed) onDeleteDeck() else armed = true },
+            Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
+fun EditScreen(initial: CardEntity?, onBack: () -> Unit, onSave: (Ink, Ink) -> Unit, onDelete: () -> Unit) {
+    var front by remember { mutableStateOf(initial?.front?.toInk() ?: Ink()) }
+    var back by remember { mutableStateOf(initial?.back?.toInk() ?: Ink()) }
+    var side by remember { mutableIntStateOf(0) }
+    var finger by remember { mutableStateOf(false) }
+    var armed by remember { mutableStateOf(false) }
+    val current = if (side == 0) front else back
+    fun update(i: Ink) { if (side == 0) front = i else back = i }
+
+    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        TopBar(if (initial == null) "New card" else "Edit card", onBack) {
+            if (initial != null) EButton(if (armed) "Confirm" else "Delete", { if (armed) onDelete() else armed = true })
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            EButton("Front", { side = 0 }, Modifier.weight(1f), filled = side == 0)
+            EButton("Back", { side = 1 }, Modifier.weight(1f), filled = side == 1)
+        }
+        InkCanvas(current, Modifier.fillMaxWidth(), editable = true, allowTouch = finger, onInkChange = { update(it) })
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            EButton("Undo", { update(current.undo()) }, enabled = !current.isEmpty)
+            EButton("Clear", { update(current.clear()) }, enabled = !current.isEmpty)
+            EButton("Finger: ${if (finger) "on" else "off"}", { finger = !finger })
+        }
+        EText("Write with the stylus. Both sides need some ink.")
+        Spacer(Modifier.weight(1f))
+        EButton("Save", { onSave(front, back) }, Modifier.fillMaxWidth(), filled = true, enabled = !front.isEmpty && !back.isEmpty)
+    }
+}
+
+@Composable
+fun StudyScreen(state: StudyState?, onBack: () -> Unit, onReveal: () -> Unit, onRate: (Rating) -> Unit) {
+    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        TopBar("Study", onBack) { if (state != null && !state.done) EText("${state.index + 1} / ${state.queue.size}", bold = true) }
+        when {
+            state == null -> EText("Loading…")
+            state.done -> {
+                EText(if (state.queue.isEmpty()) "Nothing is due." else "All done for today.", size = 22.sp, bold = true)
+                EButton("Back to decks", onBack, filled = true)
+            }
+            else -> {
+                val card = state.queue[state.index]
+                val frontInk = remember(card.id) { card.front.toInk() }
+                val backInk = remember(card.id) { card.back.toInk() }
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    InkCanvas(frontInk, Modifier.fillMaxWidth(if (state.revealed) 0.5f else 1f))
+                }
+                if (!state.revealed) {
+                    Spacer(Modifier.weight(1f))
+                    EButton("Show answer", onReveal, Modifier.fillMaxWidth(), filled = true)
+                } else {
+                    InkCanvas(backInk, Modifier.fillMaxWidth())
+                    Spacer(Modifier.weight(1f))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Rating.entries.forEach { r ->
+                            val days = Scheduler.next(card.srs(), r).intervalDays
+                            EButton(
+                                "${r.name.lowercase().replaceFirstChar { it.uppercase() }}\n${Scheduler.formatInterval(days)}",
+                                { onRate(r) }, Modifier.weight(1f), filled = r == Rating.GOOD,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
