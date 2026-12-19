@@ -13,6 +13,7 @@ versioning follows [Semantic Versioning](https://semver.org/).
   spanning their bottom that moves the columns to the other side.
 - Redo button next to Undo (per side; drawing a new stroke clears the redo stack).
 - Eraser sizes S/M/L in the Pen column.
+- Settings: changeable default S/M/L pen sizes (steppers, saved).
 - Portrait: Pen/BG tools move to uniform rows at the bottom instead of side columns.
 - Default paper template per deck: "Deck default" in the BG column; new cards inherit it.
 - Cards can be named (optional name field in the editor, shown in the card list; included in

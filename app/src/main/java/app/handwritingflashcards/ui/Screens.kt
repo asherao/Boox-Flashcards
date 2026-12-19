@@ -71,6 +71,8 @@ fun App(vm: MainViewModel, onExport: () -> Unit, onImport: () -> Unit) {
                     pressureHard = vm.pressureHard,
                     onPressureLight = vm::updatePressureLight,
                     onPressureHard = vm::updatePressureHard,
+                    penSizes = listOf(vm.penSizeS, vm.penSizeM, vm.penSizeL),
+                    onPenSize = vm::updatePenSize,
                     onBack = vm::back,
                 )
                 is Screen.Cards -> {
@@ -106,6 +108,7 @@ fun App(vm: MainViewModel, onExport: () -> Unit, onImport: () -> Unit) {
                         defaultBg = deckBg,
                         defaultBgSize = deckBgSize,
                         onSetDeckDefault = { bg, size -> vm.setDeckDefaultTemplate(s.deckId, bg, size) },
+                        penSizes = listOf(vm.penSizeS, vm.penSizeM, vm.penSizeL),
                     )
                 }
                 is Screen.Study -> StudyScreen(vm.study, vm::back, vm::reveal, vm::rate)
@@ -175,6 +178,8 @@ fun SettingsScreen(
     pressureHard: Float,
     onPressureLight: (Float) -> Unit,
     onPressureHard: (Float) -> Unit,
+    penSizes: List<Float> = listOf(0.003f, 0.005f, 0.0085f),
+    onPenSize: (Int, Float) -> Unit = { _, _ -> },
     onBack: () -> Unit,
 ) {
     Column(
@@ -204,6 +209,22 @@ fun SettingsScreen(
             PressurePad("Light press", pressureLight, Modifier.weight(1f), onPressureLight)
             PressurePad("Hard press", pressureHard, Modifier.weight(1f), onPressureHard)
         }
+        EText("Pen sizes", size = 20.sp, bold = true)
+        EText("Default S/M/L pen widths. Adjust with - and +.")
+        listOf("S", "M", "L").forEachIndexed { i, label ->
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                EText(label, bold = true, modifier = Modifier.width(24.dp))
+                EButton("-", { onPenSize(i, penSizes[i] - 0.001f) }, Modifier.weight(1f))
+                EText("${(penSizes[i] * 1000).toInt()}", modifier = Modifier.width(40.dp))
+                EButton("+", { onPenSize(i, penSizes[i] + 0.001f) }, Modifier.weight(1f))
+            }
+        }
+        EButton("Reset pen sizes", {
+            onPenSize(0, 0.003f); onPenSize(1, 0.005f); onPenSize(2, 0.0085f)
+        }, Modifier.fillMaxWidth())
         Spacer(Modifier.weight(1f))
         EText("Version 0.5.0")
     }
@@ -315,6 +336,7 @@ fun EditScreen(
     defaultBg: Int = 0,
     defaultBgSize: Int = 1,
     onSetDeckDefault: (Int, Int) -> Unit = { _, _ -> },
+    penSizes: List<Float> = listOf(0.003f, 0.005f, 0.0085f),
 ) {
     var cardName by remember { mutableStateOf(initial?.name ?: "") }
     var front by remember { mutableStateOf(initial?.front?.toInk() ?: Ink(bg = defaultBg, bgSize = defaultBgSize)) }
@@ -328,7 +350,7 @@ fun EditScreen(
     var rawFailed by remember { mutableStateOf(false) }
     var writing by remember { mutableStateOf(false) }
     var hoverArmed by remember { mutableStateOf(false) }
-    var penWidth by remember { mutableStateOf(0.005f) }
+    var penWidth by remember { mutableStateOf(penSizes.getOrElse(1) { 0.005f }) }
     var penColor by remember { mutableStateOf(0xFF000000.toInt()) }
     var toolsLeft by remember { mutableStateOf(false) }
     var eraserRadius by remember { mutableStateOf(0.03f) }
@@ -418,7 +440,7 @@ fun EditScreen(
             ).forEach { (label, c) ->
                 EButton(label, { penColor = c }, Modifier.fillMaxWidth(), filled = penColor == c)
             }
-            listOf("S" to 0.003f, "M" to 0.005f, "L" to 0.0085f).forEach { (label, w) ->
+            listOf("S" to penSizes[0], "M" to penSizes[1], "L" to penSizes[2]).forEach { (label, w) ->
                 EButton(label, { penWidth = w }, Modifier.fillMaxWidth(), filled = penWidth == w)
             }
             EText("Eraser", bold = true)
@@ -455,7 +477,7 @@ fun EditScreen(
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                listOf("S" to 0.003f, "M" to 0.005f, "L" to 0.0085f).forEach { (label, w) ->
+                listOf("S" to penSizes[0], "M" to penSizes[1], "L" to penSizes[2]).forEach { (label, w) ->
                     EButton(label, { penWidth = w }, Modifier.weight(1f), filled = penWidth == w)
                 }
                 EText("Eraser", bold = true)
@@ -528,8 +550,7 @@ fun StudyScreen(state: StudyState?, onBack: () -> Unit, onReveal: () -> Unit, on
                 val card = state.queue[state.index]
                 val frontInk = remember(card.id) { card.front.toInk() }
                 val backInk = remember(card.id) { card.back.toInk() }
-                Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        BoxWithConstraints(Modifier.weight(1f).fillMaxSize()) {
+                BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
                     if (!state.revealed) {
                         val w = minOf(maxWidth, maxHeight * frontInk.aspect)
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

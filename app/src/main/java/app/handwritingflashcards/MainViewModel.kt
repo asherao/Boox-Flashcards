@@ -72,6 +72,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         prefs.edit().putFloat("pressureHard", pressureHard).apply()
     }
 
+    /** Changeable pen width presets (fraction of card width). */
+    var penSizeS by mutableStateOf(prefs.getFloat("penSizeS", 0.003f)); private set
+    var penSizeM by mutableStateOf(prefs.getFloat("penSizeM", 0.005f)); private set
+    var penSizeL by mutableStateOf(prefs.getFloat("penSizeL", 0.0085f)); private set
+
+    fun updatePenSize(which: Int, value: Float) {
+        val v = value.coerceIn(0.001f, 0.02f)
+        when (which) {
+            0 -> { penSizeS = v; prefs.edit().putFloat("penSizeS", v).apply() }
+            1 -> { penSizeM = v; prefs.edit().putFloat("penSizeM", v).apply() }
+            else -> { penSizeL = v; prefs.edit().putFloat("penSizeL", v).apply() }
+        }
+    }
+
     fun updateBooxDiag(diag: String) {
         if (booxDiag != diag) booxDiag = diag
     }
