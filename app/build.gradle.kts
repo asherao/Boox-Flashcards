@@ -82,7 +82,8 @@ dependencies {
     implementation("com.onyx.android.sdk:onyxsdk-base:1.8.10")
     // Onyx SDK reflects into EPD framework APIs and silently no-ops
     // when a lookup fails; lift hidden-API restrictions at startup.
-    implementation("org.lsposed.hiddenapibypass:hiddenapibypass:6.2")
+    // 4.3, not 6.2: 6.2's AAR metadata requires compileSdk 37.
+    implementation("org.lsposed.hiddenapibypass:hiddenapibypass:4.3")
 
     testImplementation("junit:junit:4.13.2")
 }
