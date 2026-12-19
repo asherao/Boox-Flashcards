@@ -11,3 +11,17 @@
 -keep class com.onyx.** { *; }
 -keep class org.lsposed.hiddenapibypass.** { *; }
 -dontwarn com.onyx.**
+
+# Optional transitives referenced by the Onyx SDK but not shipped/needed
+-dontwarn retrofit2.**
+-dontwarn okhttp3.**
+-dontwarn okio.**
+-dontwarn com.tencent.mmkv.**
+-dontwarn io.reactivex.**
+-dontwarn org.greenrobot.eventbus.**
+-dontwarn com.alibaba.fastjson2.**
+-dontwarn org.joda.time.**
+-dontwarn net.lingala.zip4j.**
+-dontwarn javax.annotation.**
+-dontwarn org.codehaus.mojo.**
+-dontwarn com.google.errorprone.annotations.**
