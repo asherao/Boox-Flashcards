@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -31,6 +32,7 @@ import app.handwritingflashcards.core.InkStroke
  * so the same data draws identically at any size, e.g. as a list thumbnail.
  * By default only a stylus (or mouse) draws; finger input is opt-in for palm rejection.
  */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun InkCanvas(
     ink: Ink,

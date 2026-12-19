@@ -255,22 +255,22 @@ fun StudyScreen(state: StudyState?, onBack: () -> Unit, onReveal: () -> Unit, on
                             InkCanvas(frontInk, Modifier.width(w))
                         }
                     } else if (maxWidth > maxHeight) {
+                        val w = minOf((maxWidth - 12.dp) / 2, maxHeight * frontInk.aspect)
                         Row(
                             Modifier.fillMaxSize(),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            val w = minOf((maxWidth - 12.dp) / 2, maxHeight * frontInk.aspect)
                             InkCanvas(frontInk, Modifier.width(w))
                             InkCanvas(backInk, Modifier.width(w))
                         }
                     } else {
+                        val w = minOf(maxWidth, ((maxHeight - 12.dp) / 2) * frontInk.aspect)
                         Column(
                             Modifier.fillMaxSize(),
                             verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            val w = minOf(maxWidth, ((maxHeight - 12.dp) / 2) * frontInk.aspect)
                             InkCanvas(frontInk, Modifier.width(w))
                             InkCanvas(backInk, Modifier.width(w))
                         }
