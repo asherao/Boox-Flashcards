@@ -61,6 +61,7 @@ fun BooxInkCanvas(
     armed: Boolean = true,
     onInkChange: (Ink) -> Unit,
     onDiag: (String) -> Unit,
+    onUndoGesture: () -> Unit = {},
 ) {
     AndroidView(
         factory = { RawInkView(it) },
@@ -74,6 +75,7 @@ fun BooxInkCanvas(
                 if (kept.size != ink.strokes.size) onInkChange(ink.copy(strokes = kept))
             }
             view.onDiag = onDiag
+            view.onUndoGesture = onUndoGesture
         },
     )
 }
@@ -104,6 +106,18 @@ private class RawInkView(context: Context) : View(context) {
     var onStroke: ((InkStroke) -> Unit)? = null
     var onErase: ((List<Float>) -> Unit)? = null
     var onDiag: ((String) -> Unit)? = null
+    var onUndoGesture: (() -> Unit)? = null
+
+    /** Two-finger tap = undo, usable while raw ink is armed. */
+    override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
+        if (event.actionMasked == android.view.MotionEvent.ACTION_POINTER_DOWN &&
+            event.pointerCount == 2
+        ) {
+            onUndoGesture?.invoke()
+            return true
+        }
+        return super.onTouchEvent(event)
+    }
 
     private var helper: TouchHelper? = null
     private var armed = false
@@ -175,6 +189,7 @@ private class RawInkView(context: Context) : View(context) {
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         post { arm() }
+        postDelayed({ rootView?.let { refreshEink(it) } }, 350)
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -216,6 +231,9 @@ private class RawInkView(context: Context) : View(context) {
             // rest of the window (controls invisible, finger taps dead).
             // Raw drawing alone still gives native pen latency.
             reportDiag(if (armed) "armed" else "FAILED")
+            // Arming can leave the area above the canvas stale/blank on
+            // e-ink; force a quality refresh of the whole window.
+            postDelayed({ rootView?.let { refreshEink(it) } }, 350)
         } catch (e: Throwable) {
             armed = false
             reportDiag("error: ${e.javaClass.simpleName} ${e.message}")

@@ -268,6 +268,7 @@ fun EditScreen(
                             onBooxDiag(diag)
                             if ("FAILED" in diag || "error" in diag) rawFailed = true
                         },
+                        onUndoGesture = { update(current.undo()) },
                     )
                 } else {
                     InkCanvas(current, Modifier.width(canvasWidth), editable = true, allowTouch = finger, onInkChange = { update(it) })
@@ -291,7 +292,7 @@ fun EditScreen(
         EText(
             when {
                 discardArmed -> "Unsaved ink. Tap Back again to discard it."
-                useRawInk && writing -> "Writing mode: pen draws, stylus end erases. Tap Done writing (finger) for controls."
+                useRawInk && writing -> "Writing mode: pen draws, stylus end erases, two-finger tap undoes. Done writing or Back for controls."
                 useRawInk -> "Tap Write for native Boox ink. Both sides need some ink."
                 else -> "Write with the stylus, erase with the stylus end. Both sides need some ink."
             },
