@@ -21,10 +21,18 @@ fun epochDay(): Long = LocalDate.now().toEpochDay()
 object Scheduler {
     const val MIN_EASE = 1.3
     const val MAX_EASE = 3.0
+    const val MAX_INTERVAL_DAYS = 3650
 
     fun next(s: SrsState, r: Rating): SrsState {
         if (r == Rating.AGAIN) {
-            return SrsState(reps = 0, intervalDays = 1, ease = (s.ease - 0.2).coerceAtLeast(MIN_EASE), lapses = s.lapses + 1)
+            // Failing a brand-new card is not a lapse and must not cut its ease.
+            val isNew = s.reps == 0 && s.intervalDays == 0
+            return SrsState(
+                reps = 0,
+                intervalDays = 1,
+                ease = if (isNew) s.ease.coerceIn(MIN_EASE, MAX_EASE) else (s.ease - 0.2).coerceAtLeast(MIN_EASE),
+                lapses = if (isNew) s.lapses else s.lapses + 1,
+            )
         }
         val interval = when (s.reps) {
             0 -> if (r == Rating.EASY) 3 else 1
@@ -47,12 +55,17 @@ object Scheduler {
             Rating.EASY -> 0.15
             else -> 0.0
         }
-        return SrsState(s.reps + 1, interval, (s.ease + delta).coerceIn(MIN_EASE, MAX_EASE), s.lapses)
+        return SrsState(
+            s.reps + 1,
+            interval.coerceIn(1, MAX_INTERVAL_DAYS),
+            (s.ease + delta).coerceIn(MIN_EASE, MAX_EASE),
+            s.lapses,
+        )
     }
 
     fun formatInterval(days: Int): String = when {
         days < 30 -> "${days}d"
-        days < 365 -> "${(days / 30.0).roundToInt()}mo"
-        else -> "${(days / 36.5).roundToInt() / 10.0}y"
+        days < 365 -> "${maxOf(1, (days / 30.44).roundToInt())}mo"
+        else -> "${(days / 36.525).roundToInt() / 10.0}y"
     }
 }

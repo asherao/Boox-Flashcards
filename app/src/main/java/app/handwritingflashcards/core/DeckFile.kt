@@ -16,6 +16,51 @@ data class DeckFile(
     companion object {
         const val FORMAT = "handwriting-flashcards"
         const val VERSION = 1
+        const val MAX_DECKS = 1000
+        const val MAX_CARDS = 100_000
+        const val MAX_STROKES_PER_SIDE = 5000
+        const val MAX_POINTS_PER_STROKE = 20_000
+    }
+
+    /**
+     * Reject files that would crash the UI or corrupt scheduler state.
+     * Throws IllegalArgumentException with a user-readable message.
+     */
+    fun validate() {
+        require(format == FORMAT) { "This is not a Handwriting Flashcards file." }
+        require(version in 1..VERSION) {
+            if (version > VERSION) "This file comes from a newer version of the app. Please update."
+            else "That file is not a valid deck file."
+        }
+        require(decks.size <= MAX_DECKS) { "That file has too many decks." }
+        require(decks.sumOf { it.cards.size } <= MAX_CARDS) { "That file has too many cards." }
+        val deckIds = HashSet<String>()
+        val cardIds = HashSet<String>()
+        for (deck in decks) {
+            require(deck.id.isNotBlank() && deckIds.add(deck.id)) { "That file has a missing or duplicate deck id." }
+            require(deck.name.isNotBlank()) { "That file has a deck with no name." }
+            for (card in deck.cards) {
+                require(card.id.isNotBlank() && cardIds.add(card.id)) { "That file has a missing or duplicate card id." }
+                require(card.intervalDays in 0..Scheduler.MAX_INTERVAL_DAYS) { "That file has an invalid card interval." }
+                require(card.ease.isFinite() && card.ease in Scheduler.MIN_EASE..Scheduler.MAX_EASE) {
+                    "That file has an invalid card ease."
+                }
+                require(card.reps >= 0 && card.lapses >= 0) { "That file has invalid card counts." }
+                card.front.validateSide()
+                card.back.validateSide()
+            }
+        }
+    }
+}
+
+private fun Ink.validateSide() {
+    require(aspect.isFinite() && aspect in 0.2f..5f) { "That file has an invalid card size." }
+    require(strokes.size <= DeckFile.MAX_STROKES_PER_SIDE) { "That file has a card with too many strokes." }
+    for (stroke in strokes) {
+        require(stroke.p.size in 2..DeckFile.MAX_POINTS_PER_STROKE && stroke.p.size % 2 == 0) {
+            "That file has an invalid stroke."
+        }
+        require(stroke.p.all { it.isFinite() && it in -0.5f..1.5f }) { "That file has an invalid stroke." }
     }
 }
 

@@ -26,6 +26,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -71,6 +75,7 @@ fun EButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, fi
     }
     Box(
         modifier
+            .semantics { role = Role.Button; contentDescription = text.replace("\n", ", ") }
             .heightIn(min = 56.dp)
             .background(if (filled && enabled) Eink.Black else Eink.White, shape)
             .border(2.dp, if (enabled) Eink.Black else Eink.Gray, shape)

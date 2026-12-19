@@ -3,6 +3,21 @@
 All notable changes are documented here. Format based on [Keep a Changelog](https://keepachangelog.com/),
 versioning follows [Semantic Versioning](https://semver.org/).
 
+## [0.1.1] - Unreleased
+
+### Added
+- Deck rename from the card list.
+- Stylus-end eraser (removes whole strokes it touches).
+
+### Fixed
+- Added `.gitignore` so signing secrets (`keystore.properties`, `*.jks`) cannot be committed by accident.
+- Import validation: duplicate/blank ids, invalid scheduler state, bad ink aspect/strokes, and oversized files are rejected instead of crashing or corrupting state.
+- Ink points are thinned and clamped to the card, bounding file size and e-ink redraw cost.
+- Double-tap guards on Save and grading; unsaved-ink discard and clear now need a confirming second tap.
+- Study queue load race, midnight due-count rollover, and landscape/small-screen layout overflow in lists, editor, and study.
+- Scheduler: failing a new card is no longer a lapse, and intervals are capped at 10 years.
+- CI refuses to produce an unsigned release APK when signing secrets are missing.
+
 ## [0.1.0] - Unreleased
 
 ### Added

@@ -22,7 +22,9 @@ class Repository(private val db: AppDatabase) {
     suspend fun deleteDeck(id: String) = dao.deleteDeck(id)
 
     suspend fun createDeck(name: String) =
-        dao.insertDeckIfMissing(DeckEntity(UUID.randomUUID().toString(), name, System.currentTimeMillis()))
+        dao.insertDeckIfMissing(DeckEntity(UUID.randomUUID().toString(), name.trim(), System.currentTimeMillis()))
+
+    suspend fun renameDeck(id: String, name: String) = dao.renameDeck(id, name.trim())
 
     suspend fun export(): DeckFile {
         val cards = dao.allCards().groupBy { it.deckId }
@@ -34,8 +36,7 @@ class Repository(private val db: AppDatabase) {
 
     /** Merge by id; a card is overwritten only if the incoming copy has a newer updatedAt. */
     suspend fun import(file: DeckFile): ImportResult {
-        require(file.format == DeckFile.FORMAT) { "This is not a Handwriting Flashcards file." }
-        require(file.version <= DeckFile.VERSION) { "This file comes from a newer version of the app. Please update." }
+        file.validate()
         var added = 0; var updated = 0; var unchanged = 0
         db.withTransaction {
             for (d in file.decks) {

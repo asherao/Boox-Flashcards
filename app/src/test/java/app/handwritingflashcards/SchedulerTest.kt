@@ -39,4 +39,17 @@ class SchedulerTest {
         assertEquals("1d", Scheduler.formatInterval(1))
         assertEquals("2mo", Scheduler.formatInterval(60))
     }
+
+    @Test fun againOnNewCardIsNotALapse() {
+        val n = Scheduler.next(SrsState(), Rating.AGAIN)
+        assertEquals(0, n.lapses)
+        assertEquals(2.5, n.ease, 1e-9)
+        assertEquals(1, n.intervalDays)
+    }
+
+    @Test fun intervalIsCapped() {
+        var s = SrsState(reps = 20, intervalDays = 3000, ease = 3.0)
+        repeat(10) { s = Scheduler.next(s, Rating.EASY) }
+        assertTrue(s.intervalDays <= Scheduler.MAX_INTERVAL_DAYS)
+    }
 }

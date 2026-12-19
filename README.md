@@ -3,15 +3,17 @@
 Write flashcards by hand with a stylus, then study them with spaced repetition. Built first for e-ink tablets
 (Onyx Boox), and works on any Android 8.0+ device. Fully offline, no accounts, no tracking.
 
-> **Status: pre-release (v0.1.0).** The source is complete, but no APK has been built or published yet.
+> **Status: pre-release (v0.1.1).** No APK has been published yet. v0.1.1 has not been hardware-tested yet;
+> its scheduler logic was verified standalone, and the full build/unit tests run in CI or Android Studio.
 > Releases will appear under *GitHub Releases* as `handwriting-flashcards-v<version>-release.apk`.
 
-## Features (v0.1.0)
+## Features (v0.1.1)
 
 - Decks and cards; each card has a handwritten front and back.
 - Study sessions with four grades (Again / Hard / Good / Easy). Each button shows the next interval.
 - Interface designed for e-ink: black and white, large touch targets, no animations, paged lists instead of scrolling.
-- Stylus-first drawing with undo and clear; finger drawing is opt-in.
+- Stylus-first drawing with undo, confirm-to-clear, and stylus-end eraser; finger drawing is opt-in.
+- Decks can be renamed from the card list.
 - Import and export as a documented JSON file, for backups and for companion apps.
 - No network permission. Your cards never leave the device unless you export them.
 
@@ -75,7 +77,7 @@ complicate open-source builds. It is planned as an optional add-on.
 **The activity handles configuration changes itself.** Rotating the screen mid-card does not recreate the screen and
 lose unsaved ink.
 
-**English only in v0.1.** UI strings are inline for now. Moving them to resources for translation is on the roadmap.
+**English only in v0.1.x.** UI strings are inline for now. Moving them to resources for translation is on the roadmap.
 
 ## Companion apps
 
@@ -95,9 +97,9 @@ app/src/main/java/app/handwritingflashcards/
   data/    Room database, DAO, Repository (import/export merge logic)
   ui/      e-ink components, InkCanvas, screens
   MainViewModel.kt, MainActivity.kt
-app/src/test/                   unit tests (scheduler)
+app/src/test/                   unit tests (scheduler, deck-file validation)
 docs/DECK_FORMAT.md             file format spec
-.github/workflows/build-apk.yml manual or tag-triggered APK build
+.github/workflows/build-apk.yaml manual or tag-triggered APK build
 ```
 
 ## Building from source
@@ -142,7 +144,7 @@ Without it, `assembleRelease` produces an unsigned APK, which Android will not i
 ## Roadmap
 
 - Handwriting recognition and search over decks
-- Eraser tool and pen width options
+- Pen width options
 - Deletion sync (tombstones) in the file format
 - Optional Onyx pen SDK integration for lower latency
 - FSRS as an alternative scheduler
@@ -153,6 +155,11 @@ Without it, `assembleRelease` produces an unsigned APK, which Android will not i
 ## Privacy
 
 The app collects nothing and has no network access. All data stays in the app's private storage until you export it.
+
+## About this code
+
+Designed and written with an AI assistant from the author's specs and test reports, directed by the author.
+No warranty; see the license.
 
 ## License
 

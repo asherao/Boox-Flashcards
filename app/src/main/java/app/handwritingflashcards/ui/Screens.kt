@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -57,6 +58,7 @@ fun App(vm: MainViewModel, onExport: () -> Unit, onImport: () -> Unit) {
                         s.deckName, cards, vm::back,
                         onAdd = { vm.open(Screen.Edit(s.deckId, null)) },
                         onEdit = { vm.open(Screen.Edit(s.deckId, it.id)) },
+                        onRenameDeck = { vm.renameDeck(s.deckId, it) },
                         onDeleteDeck = { vm.deleteDeck(s.deckId) },
                     )
                 }
@@ -110,7 +112,9 @@ fun DecksScreen(
         }
         Spacer(Modifier.height(12.dp))
         if (decks.isEmpty()) EText("No decks yet. Create one above, or import a file.")
-        Paged(decks, pageSize = 6, modifier = Modifier.weight(1f)) { d ->
+        BoxWithConstraints(Modifier.weight(1f)) {
+        val pageSize = maxOf(1, ((maxHeight.value - 72) / 92).toInt())
+        Paged(decks, pageSize = pageSize, modifier = Modifier.fillMaxSize()) { d ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f)) {
                     EText(d.name, size = 20.sp, bold = true)
@@ -119,6 +123,7 @@ fun DecksScreen(
                 EButton("Study", { onStudy(d) }, filled = true, enabled = d.due > 0)
                 EButton("Cards", { onCards(d) })
             }
+        }
         }
     }
 }
@@ -130,14 +135,27 @@ fun CardsScreen(
     onBack: () -> Unit,
     onAdd: () -> Unit,
     onEdit: (CardEntity) -> Unit,
+    onRenameDeck: (String) -> Unit,
     onDeleteDeck: () -> Unit,
 ) {
     var armed by remember { mutableStateOf(false) }
-    val today = remember { epochDay() }
+    var rename by remember(deckName) { mutableStateOf(deckName) }
+    val today = epochDay()
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         TopBar(deckName, onBack) { EButton("New card", onAdd, filled = true) }
+        Spacer(Modifier.height(12.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            EField(rename, { rename = it }, "Deck name", Modifier.weight(1f))
+            EButton(
+                "Rename",
+                { onRenameDeck(rename.trim()) },
+                enabled = rename.isNotBlank() && rename.trim() != deckName,
+            )
+        }
         if (cards.isEmpty()) EText("No cards yet.", Modifier.padding(vertical = 12.dp))
-        Paged(cards, pageSize = 5, modifier = Modifier.weight(1f)) { c ->
+        BoxWithConstraints(Modifier.weight(1f)) {
+        val pageSize = maxOf(1, ((maxHeight.value - 72) / 124).toInt())
+        Paged(cards, pageSize = pageSize, modifier = Modifier.fillMaxSize()) { c ->
             Row(Modifier.fillMaxWidth().tap { onEdit(c) }, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 InkCanvas(remember(c.front) { c.front.toInk() }, Modifier.width(144.dp))
                 val d = c.dueDay - today
@@ -149,6 +167,7 @@ fun CardsScreen(
                     },
                 )
             }
+        }
         }
         EButton(
             if (armed) "Tap again to delete this deck" else "Delete deck",
@@ -165,26 +184,53 @@ fun EditScreen(initial: CardEntity?, onBack: () -> Unit, onSave: (Ink, Ink) -> U
     var side by remember { mutableIntStateOf(0) }
     var finger by remember { mutableStateOf(false) }
     var armed by remember { mutableStateOf(false) }
+    var clearArmed by remember { mutableStateOf(false) }
+    var discardArmed by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
     val current = if (side == 0) front else back
-    fun update(i: Ink) { if (side == 0) front = i else back = i }
+    fun update(i: Ink) { if (side == 0) front = i else back = i; clearArmed = false; discardArmed = false }
+    val dirty = front != (initial?.front?.toInk() ?: Ink()) || back != (initial?.back?.toInk() ?: Ink())
+    fun guardedBack() {
+        if (dirty && !discardArmed) discardArmed = true else onBack()
+    }
+    BackHandler { guardedBack() }
 
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        TopBar(if (initial == null) "New card" else "Edit card", onBack) {
+        TopBar(if (initial == null) "New card" else "Edit card", ::guardedBack) {
             if (initial != null) EButton(if (armed) "Confirm" else "Delete", { if (armed) onDelete() else armed = true })
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             EButton("Front", { side = 0 }, Modifier.weight(1f), filled = side == 0)
             EButton("Back", { side = 1 }, Modifier.weight(1f), filled = side == 1)
         }
-        InkCanvas(current, Modifier.fillMaxWidth(), editable = true, allowTouch = finger, onInkChange = { update(it) })
+        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+            val canvasWidth = minOf(maxWidth, maxHeight * current.aspect)
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                InkCanvas(current, Modifier.width(canvasWidth), editable = true, allowTouch = finger, onInkChange = { update(it) })
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             EButton("Undo", { update(current.undo()) }, enabled = !current.isEmpty)
-            EButton("Clear", { update(current.clear()) }, enabled = !current.isEmpty)
+            EButton(
+                if (clearArmed) "Tap again to clear" else "Clear",
+                { if (clearArmed) update(current.clear()) else clearArmed = true },
+                enabled = !current.isEmpty,
+            )
             EButton("Finger: ${if (finger) "on" else "off"}", { finger = !finger })
         }
-        EText("Write with the stylus. Both sides need some ink.")
-        Spacer(Modifier.weight(1f))
-        EButton("Save", { onSave(front, back) }, Modifier.fillMaxWidth(), filled = true, enabled = !front.isEmpty && !back.isEmpty)
+        EText(
+            when {
+                discardArmed -> "Unsaved ink. Tap Back again to discard it."
+                else -> "Write with the stylus, erase with the stylus end. Both sides need some ink."
+            },
+        )
+        EButton(
+            if (saving) "Saving…" else "Save",
+            { saving = true; onSave(front, back) },
+            Modifier.fillMaxWidth(),
+            filled = true,
+            enabled = !saving && !front.isEmpty && !back.isEmpty,
+        )
     }
 }
 
@@ -202,15 +248,37 @@ fun StudyScreen(state: StudyState?, onBack: () -> Unit, onReveal: () -> Unit, on
                 val card = state.queue[state.index]
                 val frontInk = remember(card.id) { card.front.toInk() }
                 val backInk = remember(card.id) { card.back.toInk() }
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    InkCanvas(frontInk, Modifier.fillMaxWidth(if (state.revealed) 0.5f else 1f))
+                BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+                    if (!state.revealed) {
+                        val w = minOf(maxWidth, maxHeight * frontInk.aspect)
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            InkCanvas(frontInk, Modifier.width(w))
+                        }
+                    } else if (maxWidth > maxHeight) {
+                        Row(
+                            Modifier.fillMaxSize(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            val w = minOf((maxWidth - 12.dp) / 2, maxHeight * frontInk.aspect)
+                            InkCanvas(frontInk, Modifier.width(w))
+                            InkCanvas(backInk, Modifier.width(w))
+                        }
+                    } else {
+                        Column(
+                            Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            val w = minOf(maxWidth, ((maxHeight - 12.dp) / 2) * frontInk.aspect)
+                            InkCanvas(frontInk, Modifier.width(w))
+                            InkCanvas(backInk, Modifier.width(w))
+                        }
+                    }
                 }
                 if (!state.revealed) {
-                    Spacer(Modifier.weight(1f))
                     EButton("Show answer", onReveal, Modifier.fillMaxWidth(), filled = true)
                 } else {
-                    InkCanvas(backInk, Modifier.fillMaxWidth())
-                    Spacer(Modifier.weight(1f))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Rating.entries.forEach { r ->
                             val days = Scheduler.next(card.srs(), r).intervalDays

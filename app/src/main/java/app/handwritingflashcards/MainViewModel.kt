@@ -21,6 +21,8 @@ import app.handwritingflashcards.data.DeckSummary
 import app.handwritingflashcards.data.Repository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -56,6 +58,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var notice by mutableStateOf<String?>(null); private set
     val screen: Screen get() = stack.last()
 
+    private var studyGeneration = 0
+    private var saveInFlight = false
+
+    init {
+        // Roll "due" counts over at midnight even if the app stays open.
+        viewModelScope.launch {
+            while (isActive) {
+                delay(60_000)
+                refreshToday()
+            }
+        }
+    }
+
     /** Called on resume so "due" counts roll over at midnight. */
     fun refreshToday() { today.value = epochDay() }
 
@@ -63,7 +78,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun back() {
         if (stack.size > 1) {
-            if (screen is Screen.Study) study = null
+            if (screen is Screen.Study) { studyGeneration++; study = null }
             stack = stack.dropLast(1)
         }
     }
@@ -71,7 +86,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun dismissNotice() { notice = null }
 
     // ----- decks & cards -----
-    fun createDeck(name: String) { viewModelScope.launch { repo.createDeck(name) } }
+    fun createDeck(name: String) {
+        if (name.isBlank()) return
+        viewModelScope.launch { repo.createDeck(name) }
+    }
+
+    fun renameDeck(id: String, name: String) {
+        if (name.isBlank()) return
+        viewModelScope.launch { repo.renameDeck(id, name) }
+        // Keep the open Cards screen title in sync.
+        stack = stack.map { if (it is Screen.Cards && it.deckId == id) it.copy(deckName = name.trim()) else it }
+    }
     fun cards(deckId: String) = repo.observeCards(deckId)
     suspend fun loadCard(id: String) = repo.card(id)
 
@@ -79,29 +104,49 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteCard(id: String) { viewModelScope.launch { repo.deleteCard(id); back() } }
 
     fun saveCard(deckId: String, cardId: String?, front: Ink, back: Ink) {
+        if (saveInFlight) return
+        saveInFlight = true
         viewModelScope.launch {
-            val now = System.currentTimeMillis()
-            val existing = cardId?.let { repo.card(it) }
-            val card = existing?.copy(front = front.toJson(), back = back.toJson(), updatedAt = now)
-                ?: CardEntity(
-                    id = UUID.randomUUID().toString(), deckId = deckId, front = front.toJson(), back = back.toJson(),
-                    createdAt = now, updatedAt = now, dueDay = epochDay(), intervalDays = 0, ease = 2.5, reps = 0, lapses = 0,
-                )
-            repo.saveCard(card)
-            back()
+            try {
+                val now = System.currentTimeMillis()
+                val existing = cardId?.let { repo.card(it) }
+                if (cardId != null && existing == null) {
+                    notice = "That card no longer exists."
+                    back()
+                    return@launch
+                }
+                val card = existing?.copy(front = front.toJson(), back = back.toJson(), updatedAt = now)
+                    ?: CardEntity(
+                        id = UUID.randomUUID().toString(), deckId = deckId, front = front.toJson(), back = back.toJson(),
+                        createdAt = now, updatedAt = now, dueDay = epochDay(), intervalDays = 0, ease = 2.5, reps = 0, lapses = 0,
+                    )
+                repo.saveCard(card)
+                back()
+            } finally {
+                saveInFlight = false
+            }
         }
     }
 
     // ----- study -----
     fun startStudy(deckId: String) {
+        val generation = ++studyGeneration
+        study = null
         open(Screen.Study(deckId))
-        viewModelScope.launch { study = StudyState(repo.dueCards(deckId, epochDay(), SESSION_LIMIT)) }
+        viewModelScope.launch {
+            val queue = repo.dueCards(deckId, epochDay(), SESSION_LIMIT)
+            // Ignore a slow load if the user already left or restarted study.
+            if (generation == studyGeneration && screen is Screen.Study) {
+                study = StudyState(queue)
+            }
+        }
     }
 
     fun reveal() { study = study?.copy(revealed = true) }
 
     fun rate(rating: Rating) {
         val s = study ?: return
+        if (!s.revealed) return
         val card = s.queue.getOrNull(s.index) ?: return
         val n = Scheduler.next(card.srs(), rating)
         val updated = card.copy(
@@ -118,7 +163,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             notice = runCatching {
                 withContext(Dispatchers.IO) {
                     val json = AppJson.encodeToString(DeckFile.serializer(), repo.export())
-                    resolver.openOutputStream(uri)!!.use { it.write(json.toByteArray()) }
+                    val stream = resolver.openOutputStream(uri) ?: error("Could not open export file.")
+                    stream.use { it.write(json.toByteArray()) }
                 }
                 "Exported."
             }.getOrElse { "Export failed." }
@@ -128,7 +174,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun importFrom(resolver: ContentResolver, uri: Uri) {
         viewModelScope.launch {
             notice = try {
-                val text = withContext(Dispatchers.IO) { resolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() } }
+                val text = withContext(Dispatchers.IO) {
+                    resolver.openInputStream(uri)?.use { input ->
+                        val out = java.io.ByteArrayOutputStream()
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            out.write(buffer, 0, read)
+                            require(out.size() <= MAX_IMPORT_BYTES) { "That file is too large to import." }
+                        }
+                        out.toByteArray().decodeToString()
+                    } ?: throw IllegalArgumentException("Could not open that file.")
+                }
                 val r = repo.import(AppJson.decodeFromString(DeckFile.serializer(), text))
                 "Imported: ${r.added} new, ${r.updated} updated, ${r.unchanged} unchanged."
             } catch (e: SerializationException) {
@@ -141,5 +199,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private companion object { const val SESSION_LIMIT = 100 }
+    private companion object {
+        const val SESSION_LIMIT = 100
+        const val MAX_IMPORT_BYTES = 50 * 1024 * 1024
+    }
 }

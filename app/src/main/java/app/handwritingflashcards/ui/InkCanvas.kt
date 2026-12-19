@@ -46,22 +46,67 @@ fun InkCanvas(
     val input = if (!editable) Modifier else Modifier.pointerInput(allowTouch) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
-            val accepted = down.type == PointerType.Stylus || down.type == PointerType.Mouse ||
+            val erasing = down.type == PointerType.Eraser
+            val accepted = erasing || down.type == PointerType.Stylus || down.type == PointerType.Mouse ||
                 (allowTouch && down.type == PointerType.Touch)
             if (!accepted) return@awaitEachGesture
             val w = size.width.toFloat()
-            val pts = mutableListOf(down.position.x / w, down.position.y / w)
+            val maxY = 1f / latestInk.aspect
+            fun norm(pos: Offset) = Offset(
+                (pos.x / w).coerceIn(0f, 1f),
+                (pos.y / w).coerceIn(0f, maxY),
+            )
+            // Eraser end of the stylus removes whole strokes it touches.
+            fun eraseAt(pos: Offset) {
+                val p = norm(pos)
+                val kept = latestInk.strokes.filter { stroke ->
+                    var i = 0
+                    var hit = false
+                    while (!hit && i + 1 < stroke.p.size) {
+                        val dx = stroke.p[i] - p.x
+                        val dy = stroke.p[i + 1] - p.y
+                        if (dx * dx + dy * dy < 0.0009f) hit = true
+                        i += 2
+                    }
+                    !hit
+                }
+                if (kept.size != latestInk.strokes.size) latestChange(latestInk.copy(strokes = kept))
+            }
+            val pts = mutableListOf<Float>()
+            fun addPoint(pos: Offset, force: Boolean = false) {
+                val p = norm(pos)
+                // Thin points: keep storage and e-ink redraw cost bounded.
+                if (!force && pts.size >= 2) {
+                    val dx = p.x - pts[pts.size - 2]
+                    val dy = p.y - pts[pts.size - 1]
+                    if (dx * dx + dy * dy < 0.000004f) return
+                }
+                pts += p.x; pts += p.y
+            }
+            if (erasing) eraseAt(down.position) else addPoint(down.position, force = true)
             live = pts.toList()
             down.consume()
+            var lastPos = down.position
             while (true) {
                 val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                if (!change.pressed) break
-                change.historical.forEach { pts += it.position.x / w; pts += it.position.y / w }
-                pts += change.position.x / w; pts += change.position.y / w
+                if (!change.pressed) { lastPos = change.position; break }
+                if (erasing) {
+                    change.historical.forEach { eraseAt(it.position) }
+                    eraseAt(change.position)
+                } else {
+                    change.historical.forEach { addPoint(it.position) }
+                    addPoint(change.position)
+                    live = pts.toList()
+                }
+                lastPos = change.position
                 change.consume()
-                live = pts.toList()
             }
-            latestChange(latestInk.copy(strokes = latestInk.strokes + InkStroke(pts.toList())))
+            if (!erasing) {
+                addPoint(lastPos, force = pts.size < 4)
+                if (pts.isNotEmpty()) {
+                    latestChange(latestInk.copy(strokes = latestInk.strokes + InkStroke(pts.toList())))
+                }
+            }
             live = emptyList()
         }
     }

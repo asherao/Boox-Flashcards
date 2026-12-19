@@ -73,6 +73,9 @@ interface FlashDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertCard(card: CardEntity)
 
+    @Query("UPDATE decks SET name = :name WHERE id = :id")
+    suspend fun renameDeck(id: String, name: String)
+
     @Query("DELETE FROM decks WHERE id = :id")
     suspend fun deleteDeck(id: String)
 
