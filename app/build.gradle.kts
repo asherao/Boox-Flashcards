@@ -64,6 +64,12 @@ android {
     kotlinOptions { jvmTarget = "17" }
 }
 
+// Onyx SDK POMs drag in legacy com.android.support artifacts whose classes
+// duplicate AndroidX core; the pen/EPD path does not need them.
+configurations.all {
+    exclude(group = "com.android.support")
+}
+
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2024.09.00"))
     implementation("androidx.compose.ui:ui")
