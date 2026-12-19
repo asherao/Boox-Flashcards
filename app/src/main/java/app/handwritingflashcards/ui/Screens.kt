@@ -247,7 +247,10 @@ fun EditScreen(
     }
     BackHandler { if (writing) writing = false else guardedBack() }
 
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    // The raw-ink layer blanks everything above the canvas on Boox, so in
+    // raw mode the title/side rows render below the canvas with the rest
+    // of the controls, which stay visible.
+    val topRows: @Composable () -> Unit = {
         TopBar(if (initial == null) "New card" else "Edit card", ::guardedBack) {
             if (initial != null) EButton(if (armed) "Confirm" else "Delete", { if (armed) onDelete() else armed = true })
         }
@@ -255,6 +258,10 @@ fun EditScreen(
             EButton("Front", { side = 0 }, Modifier.weight(1f), filled = side == 0)
             EButton("Back", { side = 1 }, Modifier.weight(1f), filled = side == 1)
         }
+    }
+
+    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (!useRawInk) topRows()
         BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
             val canvasWidth = minOf(maxWidth, maxHeight * current.aspect)
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -275,6 +282,7 @@ fun EditScreen(
                 }
             }
         }
+        if (useRawInk) topRows()
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             EButton("Undo", { update(current.undo()) }, enabled = !current.isEmpty)
             EButton(
