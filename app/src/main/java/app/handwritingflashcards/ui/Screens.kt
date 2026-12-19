@@ -24,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -247,21 +248,18 @@ fun EditScreen(
     }
     BackHandler { if (writing) writing = false else guardedBack() }
 
-    // The raw-ink layer blanks everything above the canvas on Boox, so in
-    // raw mode the title/side rows render below the canvas with the rest
-    // of the controls, which stay visible.
-    val topRows: @Composable () -> Unit = {
-        TopBar(if (initial == null) "New card" else "Edit card", ::guardedBack) {
-            if (initial != null) EButton(if (armed) "Confirm" else "Delete", { if (armed) onDelete() else armed = true })
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            EButton("Front", { side = 0 }, Modifier.weight(1f), filled = side == 0)
-            EButton("Back", { side = 1 }, Modifier.weight(1f), filled = side == 1)
-        }
-    }
-
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (!useRawInk) topRows()
+        // Controls draw above the canvas layer: the raw-ink surface blanks
+        // anything drawn before it, wherever it sits on screen.
+        Column(Modifier.zIndex(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            TopBar(if (initial == null) "New card" else "Edit card", ::guardedBack) {
+                if (initial != null) EButton(if (armed) "Confirm" else "Delete", { if (armed) onDelete() else armed = true })
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                EButton("Front", { side = 0 }, Modifier.weight(1f), filled = side == 0)
+                EButton("Back", { side = 1 }, Modifier.weight(1f), filled = side == 1)
+            }
+        }
         BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
             val canvasWidth = minOf(maxWidth, maxHeight * current.aspect)
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -282,7 +280,6 @@ fun EditScreen(
                 }
             }
         }
-        if (useRawInk) topRows()
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             EButton("Undo", { update(current.undo()) }, enabled = !current.isEmpty)
             EButton(
