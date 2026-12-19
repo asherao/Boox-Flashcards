@@ -3,6 +3,15 @@
 All notable changes are documented here. Format based on [Keep a Changelog](https://keepachangelog.com/),
 versioning follows [Semantic Versioning](https://semver.org/).
 
+## [0.5.1] - Unreleased
+
+### Changed
+- Editor tools in three uniform columns (Eraser / Pen / BG, each S/M/L; Pen colors, BG types
+  None/Grid/Dots/Lines); portrait rotates them to rows. Undo/Redo/Clear/Finger sit below Eraser.
+- Eraser tool button: pen tip erases, no stylus-end needed. Write button removed (hover arms).
+- Card name field beside the editor title. Deck default button removed.
+- BG templates render darker/thicker. Settings: manual pressure steppers + reset, readable width.
+
 ## [0.5.0] - Unreleased
 
 ### Fixed

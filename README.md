@@ -3,12 +3,12 @@
 Write flashcards by hand with a stylus, then study them with spaced repetition. Built first for e-ink tablets
 (Onyx Boox), and works on any Android 8.0+ device. Fully offline, no accounts, no tracking.
 
-> **Status: pre-release (v0.5.0).** No release APK has been published yet. v0.1.1 passed CI and was
+> **Status: pre-release (v0.5.1).** No release APK has been published yet. v0.1.1 passed CI and was
 > hardware-tested on a Boox device with all features working; v0.2.0 added the Boox raw-ink path
 > (pen response confirmed great on device).
 > Releases will appear under *GitHub Releases* as `handwriting-flashcards-v<version>-release.apk`.
 
-## Features (v0.5.0)
+## Features (v0.5.1)
 
 - Decks and cards; each card has a handwritten front and back.
 - Study sessions with four grades (Again / Hard / Good / Easy). Each button shows the next interval.

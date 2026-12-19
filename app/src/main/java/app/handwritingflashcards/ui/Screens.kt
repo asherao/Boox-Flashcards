@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -184,6 +185,10 @@ fun SettingsScreen(
 ) {
     Column(
         Modifier.fillMaxSize().padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+    Column(
+        Modifier.widthIn(max = 560.dp).fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         TopBar("Settings", onBack)
@@ -209,6 +214,19 @@ fun SettingsScreen(
             PressurePad("Light press", pressureLight, Modifier.weight(1f), onPressureLight)
             PressurePad("Hard press", pressureHard, Modifier.weight(1f), onPressureHard)
         }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            EText("Light", bold = true, modifier = Modifier.width(48.dp))
+            EButton("-", { onPressureLight(pressureLight - 0.05f) }, Modifier.weight(1f))
+            EText("${(pressureLight * 100).toInt()}%", modifier = Modifier.width(48.dp))
+            EButton("+", { onPressureLight(pressureLight + 0.05f) }, Modifier.weight(1f))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            EText("Hard", bold = true, modifier = Modifier.width(48.dp))
+            EButton("-", { onPressureHard(pressureHard - 0.05f) }, Modifier.weight(1f))
+            EText("${(pressureHard * 100).toInt()}%", modifier = Modifier.width(48.dp))
+            EButton("+", { onPressureHard(pressureHard + 0.05f) }, Modifier.weight(1f))
+        }
+        EButton("Reset pressure", { onPressureLight(0.1f); onPressureHard(0.9f) }, Modifier.fillMaxWidth())
         EText("Pen sizes", size = 20.sp, bold = true)
         EText("Default S/M/L pen widths. Adjust with - and +.")
         listOf("S", "M", "L").forEachIndexed { i, label ->
@@ -226,7 +244,8 @@ fun SettingsScreen(
             onPenSize(0, 0.003f); onPenSize(1, 0.005f); onPenSize(2, 0.0085f)
         }, Modifier.fillMaxWidth())
         Spacer(Modifier.weight(1f))
-        EText("Version 0.5.0")
+        EText("Version 0.5.1")
+    }
     }
 }
 
@@ -354,6 +373,7 @@ fun EditScreen(
     var penColor by remember { mutableStateOf(0xFF000000.toInt()) }
     var toolsLeft by remember { mutableStateOf(false) }
     var eraserRadius by remember { mutableStateOf(0.03f) }
+    var eraserMode by remember { mutableStateOf(false) }
     val portrait = LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
     val useRawInk = rawInkEnabled && !rawFailed && !finger && isOnyxDevice()
     var frontRedo by remember { mutableStateOf<List<Ink>>(emptyList()) }
@@ -380,20 +400,20 @@ fun EditScreen(
     fun guardedBack() {
         if (dirty && !discardArmed) discardArmed = true else onBack()
     }
-    BackHandler { if (writing) writing = false else guardedBack() }
+    BackHandler { guardedBack() }
 
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // Controls draw above the canvas layer: the raw-ink surface blanks
         // anything drawn before it, wherever it sits on screen.
         Column(Modifier.zIndex(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             TopBar(if (initial == null) "New card" else "Edit card", ::guardedBack) {
+                EField(cardName, { cardName = it }, "Card name (optional)", Modifier.width(320.dp))
                 if (initial != null) EButton(if (armed) "Confirm" else "Delete", { if (armed) onDelete() else armed = true })
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 EButton("Front", { side = 0 }, Modifier.weight(1f), filled = side == 0)
                 EButton("Back", { side = 1 }, Modifier.weight(1f), filled = side == 1)
             }
-            EField(cardName, { cardName = it }, "Card name (optional)", Modifier.fillMaxWidth())
         }
         CompositionLocalProvider(
             LocalLayoutDirection provides if (toolsLeft) LayoutDirection.Rtl else LayoutDirection.Ltr
@@ -406,12 +426,13 @@ fun EditScreen(
                     BooxInkCanvas(
                         current,
                         Modifier.width(canvasWidth),
-                        armed = writing || hoverArmed,
+                        armed = hoverArmed,
                         penWidth = penWidth,
                         penColor = penColor,
                         pressureLight = pressureLight,
                         pressureHard = pressureHard,
                         eraserRadius = eraserRadius,
+                        eraserMode = eraserMode,
                         onInkChange = { update(it) },
                         onDiag = { diag ->
                             onBooxDiag(diag)
@@ -421,45 +442,48 @@ fun EditScreen(
                         onHover = { inside -> hoverArmed = inside },
                     )
                 } else {
-                    InkCanvas(current, Modifier.width(canvasWidth), editable = true, allowTouch = finger, penWidth = penWidth, penColor = penColor, pressureLight = pressureLight, pressureHard = pressureHard, eraserRadius = eraserRadius, onInkChange = { update(it) })
+                    InkCanvas(current, Modifier.width(canvasWidth), editable = true, allowTouch = finger, penWidth = penWidth, penColor = penColor, pressureLight = pressureLight, pressureHard = pressureHard, eraserRadius = eraserRadius, eraserMode = eraserMode, onInkChange = { update(it) })
                 }
             }
         }
-        if (!portrait) Column(Modifier.width(204.dp).zIndex(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (!portrait) Column(Modifier.width(312.dp).zIndex(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(
-            Modifier.width(96.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
+        Column(Modifier.width(96.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            EText("Eraser", bold = true)
+            EButton("Eraser", { eraserMode = !eraserMode }, Modifier.fillMaxWidth(), filled = eraserMode)
+            listOf("S" to 0.015f, "M" to 0.03f, "L" to 0.06f).forEach { (label, r) ->
+                EButton(label, { eraserRadius = r; eraserMode = true }, Modifier.fillMaxWidth(), filled = eraserMode && eraserRadius == r)
+            }
+            Spacer(Modifier.height(16.dp))
+            EButton("Undo", { undo() }, Modifier.fillMaxWidth(), enabled = !current.isEmpty)
+            EButton("Redo", { redo() }, Modifier.fillMaxWidth(), enabled = redoStack.isNotEmpty())
+            EButton(
+                if (clearArmed) "Tap again" else "Clear",
+                { if (clearArmed) update(current.clear()) else clearArmed = true },
+                Modifier.fillMaxWidth(), enabled = !current.isEmpty,
+            )
+            EButton("Finger: ${if (finger) "on" else "off"}", { finger = !finger }, Modifier.fillMaxWidth(), filled = finger)
+        }
+        Column(Modifier.width(96.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             EText("Pen", bold = true)
             listOf(
-                "Black" to 0xFF000000.toInt(),
-                "Blue" to 0xFF1D4ED8.toInt(),
-                "Red" to 0xFFB91C1C.toInt(),
-                "Green" to 0xFF15803D.toInt(),
+                "Black" to 0xFF000000.toInt(), "Blue" to 0xFF1D4ED8.toInt(),
+                "Red" to 0xFFB91C1C.toInt(), "Green" to 0xFF15803D.toInt(),
             ).forEach { (label, c) ->
-                EButton(label, { penColor = c }, Modifier.fillMaxWidth(), filled = penColor == c)
+                EButton(label, { penColor = c; eraserMode = false }, Modifier.fillMaxWidth(), filled = !eraserMode && penColor == c)
             }
             listOf("S" to penSizes[0], "M" to penSizes[1], "L" to penSizes[2]).forEach { (label, w) ->
-                EButton(label, { penWidth = w }, Modifier.fillMaxWidth(), filled = penWidth == w)
-            }
-            EText("Eraser", bold = true)
-            listOf("S" to 0.015f, "M" to 0.03f, "L" to 0.06f).forEach { (label, r) ->
-                EButton(label, { eraserRadius = r }, Modifier.fillMaxWidth(), filled = eraserRadius == r)
+                EButton(label, { penWidth = w; eraserMode = false }, Modifier.fillMaxWidth(), filled = !eraserMode && penWidth == w)
             }
         }
-        Column(
-            Modifier.width(96.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
+        Column(Modifier.width(96.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             EText("BG", bold = true)
-            listOf("Lines" to 1, "Grid" to 2, "Dots" to 3, "None" to 0).forEach { (label, bg) ->
+            listOf("None" to 0, "Grid" to 2, "Dots" to 3, "Lines" to 1).forEach { (label, bg) ->
                 EButton(label, { update(current.copy(bg = bg)) }, Modifier.fillMaxWidth(), filled = current.bg == bg)
             }
             listOf("S" to 0, "M" to 1, "L" to 2).forEach { (label, size) ->
                 EButton(label, { update(current.copy(bgSize = size)) }, Modifier.fillMaxWidth(), filled = current.bgSize == size)
             }
-            EButton("Deck default", { onSetDeckDefault(current.bg, current.bgSize) }, Modifier.fillMaxWidth())
         }
         }
         EButton("\u2194", { toolsLeft = !toolsLeft }, Modifier.fillMaxWidth())
@@ -468,37 +492,35 @@ fun EditScreen(
         }
         if (portrait) Column(Modifier.zIndex(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                EText("Pen", bold = true)
+                EText("Eraser", bold = true, modifier = Modifier.width(64.dp))
+                EButton("Eraser", { eraserMode = !eraserMode }, Modifier.weight(1f), filled = eraserMode)
+                listOf("S" to 0.015f, "M" to 0.03f, "L" to 0.06f).forEach { (label, r) ->
+                    EButton(label, { eraserRadius = r; eraserMode = true }, Modifier.weight(1f), filled = eraserMode && eraserRadius == r)
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                EText("Pen", bold = true, modifier = Modifier.width(64.dp))
                 listOf(
                     "Black" to 0xFF000000.toInt(), "Blue" to 0xFF1D4ED8.toInt(),
                     "Red" to 0xFFB91C1C.toInt(), "Green" to 0xFF15803D.toInt(),
                 ).forEach { (label, c) ->
-                    EButton(label, { penColor = c }, Modifier.weight(1f), filled = penColor == c)
+                    EButton(label, { penColor = c; eraserMode = false }, Modifier.weight(1f), filled = !eraserMode && penColor == c)
                 }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 listOf("S" to penSizes[0], "M" to penSizes[1], "L" to penSizes[2]).forEach { (label, w) ->
-                    EButton(label, { penWidth = w }, Modifier.weight(1f), filled = penWidth == w)
-                }
-                EText("Eraser", bold = true)
-                listOf("S" to 0.015f, "M" to 0.03f, "L" to 0.06f).forEach { (label, r) ->
-                    EButton(label, { eraserRadius = r }, Modifier.weight(1f), filled = eraserRadius == r)
+                    EButton(label, { penWidth = w; eraserMode = false }, Modifier.weight(1f), filled = !eraserMode && penWidth == w)
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                EText("BG", bold = true)
-                listOf("Lines" to 1, "Grid" to 2, "Dots" to 3, "None" to 0).forEach { (label, bg) ->
+                EText("BG", bold = true, modifier = Modifier.width(64.dp))
+                listOf("None" to 0, "Grid" to 2, "Dots" to 3, "Lines" to 1).forEach { (label, bg) ->
                     EButton(label, { update(current.copy(bg = bg)) }, Modifier.weight(1f), filled = current.bg == bg)
                 }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 listOf("S" to 0, "M" to 1, "L" to 2).forEach { (label, size) ->
                     EButton(label, { update(current.copy(bgSize = size)) }, Modifier.weight(1f), filled = current.bgSize == size)
                 }
-                EButton("Deck default", { onSetDeckDefault(current.bg, current.bgSize) }, Modifier.weight(2f))
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (portrait) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             EButton("Undo", { undo() }, enabled = !current.isEmpty)
             EButton("Redo", { redo() }, enabled = redoStack.isNotEmpty())
             EButton(
@@ -507,17 +529,12 @@ fun EditScreen(
                 enabled = !current.isEmpty,
             )
             EButton("Finger: ${if (finger) "on" else "off"}", { finger = !finger })
-            if (useRawInk) EButton(
-                if (writing) "Done writing" else "Write",
-                { writing = !writing },
-                filled = writing,
-            )
         }
         EText(
             when {
                 discardArmed -> "Unsaved ink. Tap Back again to discard it."
-                useRawInk && (writing || hoverArmed) -> "Writing mode: pen draws, stylus end erases, two-finger tap undoes. Done writing or Back for controls."
-                useRawInk -> "Hover the pen over the card to write, or tap Write. Both sides need some ink."
+                eraserMode -> "Eraser on: pen tip erases strokes it touches. Tap a pen color or size to draw again."
+                useRawInk -> "Hover the pen over the card to write. Two-finger tap undoes. Both sides need some ink."
                 else -> "Write with the stylus, erase with the stylus end. Both sides need some ink."
             },
         )

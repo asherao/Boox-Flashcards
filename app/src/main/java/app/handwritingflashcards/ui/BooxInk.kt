@@ -63,6 +63,7 @@ fun BooxInkCanvas(
     pressureLight: Float = 0.1f,
     pressureHard: Float = 0.9f,
     eraserRadius: Float = 0.03f,
+    eraserMode: Boolean = false,
     onInkChange: (Ink) -> Unit,
     onDiag: (String) -> Unit,
     onUndoGesture: () -> Unit = {},
@@ -73,11 +74,16 @@ fun BooxInkCanvas(
         modifier = modifier.aspectRatio(ink.aspect),
         update = { view ->
             view.ink = ink
-            view.setPen(penWidth, penColor)
+            view.setPen(penWidth, if (eraserMode) 0xFFFFFFFF.toInt() else penColor)
             view.pressureLight = pressureLight
             view.pressureHard = pressureHard
             view.setArmed(armed)
-            view.onStroke = { stroke -> onInkChange(ink.copy(strokes = ink.strokes + stroke)) }
+            view.onStroke = { stroke ->
+                if (eraserMode) {
+                    val kept = ink.strokes.filter { !strokeTouched(it, stroke.p, eraserRadius) }
+                    if (kept.size != ink.strokes.size) onInkChange(ink.copy(strokes = kept))
+                } else onInkChange(ink.copy(strokes = ink.strokes + stroke))
+            }
             view.onErase = { points ->
                 val kept = ink.strokes.filter { stroke -> !strokeTouched(stroke, points, eraserRadius) }
                 if (kept.size != ink.strokes.size) onInkChange(ink.copy(strokes = kept))
@@ -212,10 +218,10 @@ private class RawInkView(context: Context) : View(context) {
     }
 
     private val templatePaint = Paint().apply {
-        color = 0xFFB0B0B0.toInt(); strokeWidth = 1f; style = Paint.Style.STROKE
+        color = 0xFF555555.toInt(); strokeWidth = 2f; style = Paint.Style.STROKE
     }
     private val dotTemplatePaint = Paint().apply {
-        color = 0xFFB0B0B0.toInt(); style = Paint.Style.FILL
+        color = 0xFF555555.toInt(); style = Paint.Style.FILL
     }
 
     private fun drawTemplate(canvas: Canvas, w: Float) {
@@ -228,7 +234,7 @@ private class RawInkView(context: Context) : View(context) {
                 1, 2 -> canvas.drawLine(0f, y, w, y, templatePaint)
                 3 -> {
                     var x = spacing
-                    while (x < w) { canvas.drawCircle(x, y, 2f, dotTemplatePaint); x += spacing }
+                    while (x < w) { canvas.drawCircle(x, y, 3.5f, dotTemplatePaint); x += spacing }
                 }
             }
             y += spacing

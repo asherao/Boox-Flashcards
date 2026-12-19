@@ -41,6 +41,7 @@ fun InkCanvas(
     pressureLight: Float = 0.1f,
     pressureHard: Float = 0.9f,
     eraserRadius: Float = 0.03f,
+    eraserMode: Boolean = false,
     onInkChange: (Ink) -> Unit = {},
 ) {
     var live by remember { mutableStateOf(emptyList<Float>()) }
@@ -52,7 +53,7 @@ fun InkCanvas(
     val input = if (!editable) Modifier else Modifier.pointerInput(allowTouch) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
-            val erasing = down.type == PointerType.Eraser
+            val erasing = down.type == PointerType.Eraser || eraserMode
             val accepted = erasing || down.type == PointerType.Stylus || down.type == PointerType.Mouse ||
                 (allowTouch && down.type == PointerType.Touch)
             if (!accepted) return@awaitEachGesture
@@ -159,21 +160,21 @@ private fun DrawScope.drawStroke(stroke: InkStroke, w: Float, light: Float, hard
 private fun DrawScope.drawTemplate(ink: Ink, w: Float) {
     if (ink.bg == 0) return
     val spacing = w * when (ink.bgSize) { 0 -> 0.045f; 2 -> 0.11f; else -> 0.07f }
-    val color = Color(0xFFB0B0B0)
+    val color = Color(0xFF555555)
     val h = size.height
     var y = spacing
     while (y < h) {
         when (ink.bg) {
-            1, 2 -> drawLine(color, Offset(0f, y), Offset(w, y), strokeWidth = 1f)
+            1, 2 -> drawLine(color, Offset(0f, y), Offset(w, y), strokeWidth = 2f)
             3 -> {
                 var x = spacing
-                while (x < w) { drawCircle(color, 2f, Offset(x, y)); x += spacing }
+                while (x < w) { drawCircle(color, 3.5f, Offset(x, y)); x += spacing }
             }
         }
         y += spacing
     }
     if (ink.bg == 2) {
         var x = spacing
-        while (x < w) { drawLine(color, Offset(x, 0f), Offset(x, h), strokeWidth = 1f); x += spacing }
+        while (x < w) { drawLine(color, Offset(x, 0f), Offset(x, h), strokeWidth = 2f); x += spacing }
     }
 }
