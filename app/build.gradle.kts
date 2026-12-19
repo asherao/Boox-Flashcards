@@ -1,3 +1,4 @@
+import java.util.Base64
 import java.util.Properties
 
 plugins {
@@ -43,7 +44,7 @@ android {
             if (!decoded.exists()) {
                 decoded.parentFile.mkdirs()
                 decoded.writeBytes(
-                    java.util.Base64.getMimeDecoder()
+                    Base64.getMimeDecoder()
                         .decode(file("debug.keystore.b64").readText())
                 )
             }
