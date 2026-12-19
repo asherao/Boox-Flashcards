@@ -103,7 +103,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // ----- decks & cards -----
     fun createDeck(name: String) {
         if (name.isBlank()) return
+        val firstDeck = decks.value.isEmpty()
         viewModelScope.launch { repo.createDeck(name) }
+        if (firstDeck) {
+            notice = "First deck created. Tip: Export (top right) backs up your decks to a file."
+        }
     }
 
     fun renameDeck(id: String, name: String) {

@@ -3,19 +3,21 @@
 Write flashcards by hand with a stylus, then study them with spaced repetition. Built first for e-ink tablets
 (Onyx Boox), and works on any Android 8.0+ device. Fully offline, no accounts, no tracking.
 
-> **Status: pre-release (v0.2.0).** No release APK has been published yet. v0.1.1 passed CI and was
-> hardware-tested on a Boox device with all features working; v0.2.0 adds the Boox raw-ink path and
-> is awaiting hardware confirmation.
+> **Status: pre-release (v0.3.0).** No release APK has been published yet. v0.1.1 passed CI and was
+> hardware-tested on a Boox device with all features working; v0.2.0 added the Boox raw-ink path
+> (pen response confirmed great on device).
 > Releases will appear under *GitHub Releases* as `handwriting-flashcards-v<version>-release.apk`.
 
-## Features (v0.2.0)
+## Features (v0.3.0)
 
 - Decks and cards; each card has a handwritten front and back.
 - Study sessions with four grades (Again / Hard / Good / Easy). Each button shows the next interval.
 - Interface designed for e-ink: black and white, large touch targets, no animations, paged lists instead of scrolling.
 - Stylus-first drawing with undo, confirm-to-clear, and stylus-end eraser; finger drawing is opt-in.
-- On Boox devices, the editor uses the Onyx raw-ink path for native low-latency pen feel, with automatic
-  fallback to the standard canvas if it cannot start. Toggle and diagnostics are in Settings.
+- On Boox devices, the editor uses the Onyx raw-ink path for native low-latency pen feel, armed by
+  pen hover over the card (or the Write button), with automatic fallback to the standard canvas if it
+  cannot start. Toggle and diagnostics are in Settings.
+- Card rows flip front/back on tap, with an Edit button to open the editor.
 - Study page turns request a quality e-ink refresh on Boox to clear ghosting.
 - Decks can be renamed from the card list.
 - Import and export as a documented JSON file, for backups and for companion apps.
@@ -82,7 +84,7 @@ layer stay vendor-free, and the app still builds and runs on any Android 8.0+ de
 **The activity handles configuration changes itself.** Rotating the screen mid-card does not recreate the screen and
 lose unsaved ink.
 
-**English only in v0.2.x.** UI strings are inline for now. Moving them to resources for translation is on the roadmap.
+**English only in v0.3.x.** UI strings are inline for now. Moving them to resources for translation is on the roadmap.
 
 ## Companion apps
 
@@ -117,6 +119,10 @@ Requirements: JDK 17, Android SDK platform 34. The Gradle wrapper is not committ
 ./gradlew assembleDebug          # debug APK for testing
 ./gradlew assembleRelease        # release APK
 ```
+
+Debug builds use a shared debug key committed as `app/debug.keystore.b64`, so test builds from CI and
+local builds share one signature and install over each other. It is a debug key only; never sign a
+release with it.
 
 ### Signing a release
 

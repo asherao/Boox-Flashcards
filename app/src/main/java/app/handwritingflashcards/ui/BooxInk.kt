@@ -62,6 +62,7 @@ fun BooxInkCanvas(
     onInkChange: (Ink) -> Unit,
     onDiag: (String) -> Unit,
     onUndoGesture: () -> Unit = {},
+    onHover: (Boolean) -> Unit = {},
 ) {
     AndroidView(
         factory = { RawInkView(it) },
@@ -76,6 +77,7 @@ fun BooxInkCanvas(
             }
             view.onDiag = onDiag
             view.onUndoGesture = onUndoGesture
+            view.onHover = onHover
         },
     )
 }
@@ -107,6 +109,26 @@ private class RawInkView(context: Context) : View(context) {
     var onErase: ((List<Float>) -> Unit)? = null
     var onDiag: ((String) -> Unit)? = null
     var onUndoGesture: (() -> Unit)? = null
+    var onHover: ((Boolean) -> Unit)? = null
+    private var hoverEvents = 0
+    private var armCount = 0
+
+    /** Stylus hover over the canvas arms raw ink; leaving disarms it. */
+    override fun onHoverEvent(event: android.view.MotionEvent): Boolean {
+        val stylus = event.getToolType(0) == android.view.MotionEvent.TOOL_TYPE_STYLUS ||
+            event.getToolType(0) == android.view.MotionEvent.TOOL_TYPE_ERASER
+        if (stylus) {
+            when (event.actionMasked) {
+                android.view.MotionEvent.ACTION_HOVER_ENTER -> {
+                    hoverEvents++; onHover?.invoke(true); reportDiag(if (armed) "armed" else "hover")
+                }
+                android.view.MotionEvent.ACTION_HOVER_EXIT -> {
+                    hoverEvents++; onHover?.invoke(false); reportDiag("disarmed")
+                }
+            }
+        }
+        return super.onHoverEvent(event)
+    }
 
     /** Two-finger tap = undo, usable while raw ink is armed. */
     override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
@@ -227,6 +249,7 @@ private class RawInkView(context: Context) : View(context) {
             h.setRawDrawingEnabled(true)
             armed = h.isRawDrawingCreated() && h.isRawDrawingInputEnabled() &&
                 h.isRawDrawingRenderEnabled()
+            if (armed) armCount++
             // No scribble/DU mode: on a partial-screen canvas it froze the
             // rest of the window (controls invisible, finger taps dead).
             // Raw drawing alone still gives native pen latency.
@@ -266,7 +289,7 @@ private class RawInkView(context: Context) : View(context) {
 
     private fun reportDiag(state: String) {
         mainHandler.post {
-            onDiag?.invoke("Boox raw ink: $state, strokes=$strokesCommitted, canvas=${width}x$height")
+            onDiag?.invoke("Boox raw ink: $state, strokes=$strokesCommitted, hover=$hoverEvents, arms=$armCount, canvas=${width}x$height")
         }
     }
 

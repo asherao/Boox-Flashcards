@@ -35,6 +35,23 @@ android {
     }
 
     signingConfigs {
+        // Shared debug key (committed base64, decoded at build time) so
+        // every CI test build has the same signature and installs over
+        // the previous one. Debug only — never used for releases.
+        getByName("debug") {
+            val decoded = layout.buildDirectory.file("debug.keystore").get().asFile
+            if (!decoded.exists()) {
+                decoded.parentFile.mkdirs()
+                decoded.writeBytes(
+                    java.util.Base64.getMimeDecoder()
+                        .decode(file("debug.keystore.b64").readText())
+                )
+            }
+            storeFile = decoded
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
         if (keystoreProps.isNotEmpty()) {
             create("release") {
                 storeFile = rootProject.file(keystoreProps.getProperty("storeFile"))
@@ -46,6 +63,14 @@ android {
     }
 
     buildTypes {
+        // Test builds are release-like (minified, optimized, not debuggable)
+        // so they install fast on Boox; signed with the shared debug key.
+        debug {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            isDebuggable = false
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true

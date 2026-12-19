@@ -167,7 +167,7 @@ fun SettingsScreen(
         EText("Device: ${if (isOnyxDevice()) "Boox detected" else "not a Boox device"}")
         EText(diag)
         Spacer(Modifier.weight(1f))
-        EText("Version 0.2.0")
+        EText("Version 0.3.0")
     }
 }
 
@@ -199,16 +199,24 @@ fun CardsScreen(
         BoxWithConstraints(Modifier.weight(1f)) {
         val pageSize = maxOf(1, ((maxHeight.value - 72) / 124).toInt())
         Paged(cards, pageSize = pageSize, modifier = Modifier.fillMaxSize()) { c ->
-            Row(Modifier.fillMaxWidth().tap { onEdit(c) }, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                InkCanvas(remember(c.front) { c.front.toInk() }, Modifier.width(144.dp))
+            var flipped by remember(c.id) { mutableStateOf(false) }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.tap { flipped = !flipped }) {
+                    InkCanvas(
+                        remember(c.front, c.back, flipped) { (if (flipped) c.back else c.front).toInk() },
+                        Modifier.width(144.dp),
+                    )
+                }
                 val d = c.dueDay - today
                 EText(
-                    when {
+                    (if (flipped) "Back · " else "Front · ") + when {
                         d <= 0 -> "Due now"
                         d == 1L -> "Due tomorrow"
                         else -> "Due in $d days"
                     },
+                    Modifier.weight(1f),
                 )
+                EButton("Edit", { onEdit(c) })
             }
         }
         }
@@ -239,6 +247,7 @@ fun EditScreen(
     var saving by remember { mutableStateOf(false) }
     var rawFailed by remember { mutableStateOf(false) }
     var writing by remember { mutableStateOf(false) }
+    var hoverArmed by remember { mutableStateOf(false) }
     val useRawInk = rawInkEnabled && !rawFailed && isOnyxDevice()
     val current = if (side == 0) front else back
     fun update(i: Ink) { if (side == 0) front = i else back = i; clearArmed = false; discardArmed = false }
@@ -267,13 +276,14 @@ fun EditScreen(
                     BooxInkCanvas(
                         current,
                         Modifier.width(canvasWidth),
-                        armed = writing,
+                        armed = writing || hoverArmed,
                         onInkChange = { update(it) },
                         onDiag = { diag ->
                             onBooxDiag(diag)
                             if ("FAILED" in diag || "error" in diag) rawFailed = true
                         },
                         onUndoGesture = { update(current.undo()) },
+                        onHover = { inside -> hoverArmed = inside },
                     )
                 } else {
                     InkCanvas(current, Modifier.width(canvasWidth), editable = true, allowTouch = finger, onInkChange = { update(it) })
@@ -297,8 +307,8 @@ fun EditScreen(
         EText(
             when {
                 discardArmed -> "Unsaved ink. Tap Back again to discard it."
-                useRawInk && writing -> "Writing mode: pen draws, stylus end erases, two-finger tap undoes. Done writing or Back for controls."
-                useRawInk -> "Tap Write for native Boox ink. Both sides need some ink."
+                useRawInk && (writing || hoverArmed) -> "Writing mode: pen draws, stylus end erases, two-finger tap undoes. Done writing or Back for controls."
+                useRawInk -> "Hover the pen over the card to write, or tap Write. Both sides need some ink."
                 else -> "Write with the stylus, erase with the stylus end. Both sides need some ink."
             },
         )

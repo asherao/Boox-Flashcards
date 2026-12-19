@@ -3,6 +3,19 @@
 All notable changes are documented here. Format based on [Keep a Changelog](https://keepachangelog.com/),
 versioning follows [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - Unreleased
+
+### Added
+- Pen-hover auto-arm: raw ink arms while the stylus hovers over the card and disarms when it leaves,
+  so editor controls (Undo, Clear, Front/Back) stay pen-tappable. Write button remains as fallback.
+  Settings diagnostics now report hover events and arm count.
+- Card rows flip front/back on tap; Edit button on each row opens the editor.
+- Export reminder after creating the first deck.
+
+### Changed
+- Test builds are release-like (minified, optimized, not debuggable) and signed with a shared debug
+  key, so they install faster and over each other.
+
 ## [0.2.0] - Unreleased
 
 ### Added
