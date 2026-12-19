@@ -3,16 +3,20 @@
 Write flashcards by hand with a stylus, then study them with spaced repetition. Built first for e-ink tablets
 (Onyx Boox), and works on any Android 8.0+ device. Fully offline, no accounts, no tracking.
 
-> **Status: pre-release (v0.1.1).** No release APK has been published yet. The v0.1.1 debug build passes
-> CI (unit tests included) and was hardware-tested on a Boox device with all features working.
+> **Status: pre-release (v0.2.0).** No release APK has been published yet. v0.1.1 passed CI and was
+> hardware-tested on a Boox device with all features working; v0.2.0 adds the Boox raw-ink path and
+> is awaiting hardware confirmation.
 > Releases will appear under *GitHub Releases* as `handwriting-flashcards-v<version>-release.apk`.
 
-## Features (v0.1.1)
+## Features (v0.2.0)
 
 - Decks and cards; each card has a handwritten front and back.
 - Study sessions with four grades (Again / Hard / Good / Easy). Each button shows the next interval.
 - Interface designed for e-ink: black and white, large touch targets, no animations, paged lists instead of scrolling.
 - Stylus-first drawing with undo, confirm-to-clear, and stylus-end eraser; finger drawing is opt-in.
+- On Boox devices, the editor uses the Onyx raw-ink path for native low-latency pen feel, with automatic
+  fallback to the standard canvas if it cannot start. Toggle and diagnostics are in Settings.
+- Study page turns request a quality e-ink refresh on Boox to clear ghosting.
 - Decks can be renamed from the card list.
 - Import and export as a documented JSON file, for backups and for companion apps.
 - No network permission. Your cards never leave the device unless you export them.
@@ -71,13 +75,14 @@ Export is the supported backup path.
 and a model download, and many Boox devices ship without Play services. A pluggable recognizer is planned, so the
 core app stays free of that dependency.
 
-**No vendor SDK in the core app.** The Onyx pen SDK can give lower latency, but it would tie the app to one vendor and
-complicate open-source builds. It is planned as an optional add-on.
+**Vendor SDK only at the edge.** The Onyx pen SDK gives native low-latency ink on Boox, so it is used in the
+editor only, behind runtime device detection with a standard-canvas fallback. The `core` package and data
+layer stay vendor-free, and the app still builds and runs on any Android 8.0+ device.
 
 **The activity handles configuration changes itself.** Rotating the screen mid-card does not recreate the screen and
 lose unsaved ink.
 
-**English only in v0.1.x.** UI strings are inline for now. Moving them to resources for translation is on the roadmap.
+**English only in v0.2.x.** UI strings are inline for now. Moving them to resources for translation is on the roadmap.
 
 ## Companion apps
 
@@ -146,7 +151,6 @@ Without it, `assembleRelease` produces an unsigned APK, which Android will not i
 - Handwriting recognition and search over decks
 - Pen width options
 - Deletion sync (tombstones) in the file format
-- Optional Onyx pen SDK integration for lower latency
 - FSRS as an alternative scheduler
 - Translatable strings, adaptive phone layout
 - Shared `core` module and Windows companion

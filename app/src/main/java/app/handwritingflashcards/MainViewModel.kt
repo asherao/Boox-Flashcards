@@ -35,6 +35,7 @@ import java.util.UUID
 
 sealed interface Screen {
     data object Decks : Screen
+    data object Settings : Screen
     data class Cards(val deckId: String, val deckName: String) : Screen
     data class Edit(val deckId: String, val cardId: String?) : Screen
     data class Study(val deckId: String) : Screen
@@ -46,6 +47,20 @@ data class StudyState(val queue: List<CardEntity>, val index: Int = 0, val revea
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = Repository(AppDatabase.get(app))
+    private val prefs = app.getSharedPreferences("settings", android.content.Context.MODE_PRIVATE)
+
+    /** Onyx raw ink in the editor; on by default, Boox-only at runtime. */
+    var rawInkEnabled by mutableStateOf(prefs.getBoolean("rawInk", true)); private set
+    var booxDiag by mutableStateOf("Boox raw ink: not armed yet"); private set
+
+    fun setRawInkEnabled(enabled: Boolean) {
+        rawInkEnabled = enabled
+        prefs.edit().putBoolean("rawInk", enabled).apply()
+    }
+
+    fun setBooxDiag(diag: String) {
+        if (booxDiag != diag) booxDiag = diag
+    }
     private val today = MutableStateFlow(epochDay())
 
     @OptIn(ExperimentalCoroutinesApi::class)

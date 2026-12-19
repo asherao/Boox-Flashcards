@@ -51,6 +51,11 @@ android {
         }
     }
 
+    packaging {
+        // Onyx pen/pennative AARs each ship a different libc++_shared.so.
+        jniLibs.pickFirsts += "lib/*/libc++_shared.so"
+    }
+
     buildFeatures { compose = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -70,6 +75,14 @@ dependencies {
     implementation("androidx.room:room-runtime:2.6.1")
     implementation("androidx.room:room-ktx:2.6.1")
     ksp("androidx.room:room-compiler:2.6.1")
+
+    // Onyx (Boox) raw-ink SDK; runtime-detected, app still works off Boox.
+    implementation("com.onyx.android.sdk:onyxsdk-pen:1.5.9")
+    implementation("com.onyx.android.sdk:onyxsdk-device:1.3.7")
+    implementation("com.onyx.android.sdk:onyxsdk-base:1.8.10")
+    // Onyx SDK reflects into EPD framework APIs and silently no-ops
+    // when a lookup fails; lift hidden-API restrictions at startup.
+    implementation("org.lsposed.hiddenapibypass:hiddenapibypass:6.2")
 
     testImplementation("junit:junit:4.13.2")
 }

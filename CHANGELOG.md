@@ -3,6 +3,16 @@
 All notable changes are documented here. Format based on [Keep a Changelog](https://keepachangelog.com/),
 versioning follows [Semantic Versioning](https://semver.org/).
 
+## [0.2.0] - Unreleased
+
+### Added
+- Boox raw ink: on Onyx devices the card editor uses the Onyx pen SDK raw-drawing path (fast scribble
+  refresh scoped to the canvas) for native low-latency ink, committing the same vector strokes as before.
+  Automatic fallback to the standard canvas if raw ink cannot start, or on non-Boox devices.
+- Settings screen: raw-ink toggle (on by default), Boox detection, and raw-ink diagnostics
+  (armed state, committed strokes, canvas size).
+- Study page turns and answer reveals request a quality e-ink refresh on Boox to clear ghosting.
+
 ## [0.1.1] - Unreleased
 
 ### Added

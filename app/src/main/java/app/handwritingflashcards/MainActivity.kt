@@ -6,6 +6,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import app.handwritingflashcards.ui.App
+import app.handwritingflashcards.ui.isOnyxDevice
+import org.lsposed.hiddenapibypass.HiddenApiBypass
 import java.time.LocalDate
 
 class MainActivity : ComponentActivity() {
@@ -22,6 +24,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Onyx SDK reflects into EPD framework APIs; without this it can
+        // silently no-op on Boox firmware.
+        if (isOnyxDevice()) try { HiddenApiBypass.addHiddenApiExemptions("L") } catch (e: Throwable) {}
         setContent {
             App(
                 vm,

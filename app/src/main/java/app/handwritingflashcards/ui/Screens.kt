@@ -23,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -51,6 +52,13 @@ fun App(vm: MainViewModel, onExport: () -> Unit, onImport: () -> Unit) {
                     onStudy = { vm.startStudy(it.id) },
                     onCards = { vm.open(Screen.Cards(it.id, it.name)) },
                     onExport = onExport, onImport = onImport,
+                    onSettings = { vm.open(Screen.Settings) },
+                )
+                Screen.Settings -> SettingsScreen(
+                    rawInkEnabled = vm.rawInkEnabled,
+                    onRawInkChange = vm::setRawInkEnabled,
+                    diag = vm.booxDiag,
+                    onBack = vm::back,
                 )
                 is Screen.Cards -> {
                     val cards by remember(s.deckId) { vm.cards(s.deckId) }.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -70,6 +78,8 @@ fun App(vm: MainViewModel, onExport: () -> Unit, onImport: () -> Unit) {
                         card, vm::back,
                         onSave = { f, b -> vm.saveCard(s.deckId, s.cardId, f, b) },
                         onDelete = { s.cardId?.let(vm::deleteCard) },
+                        rawInkEnabled = vm.rawInkEnabled,
+                        onBooxDiag = vm::setBooxDiag,
                     )
                 }
                 is Screen.Study -> StudyScreen(vm.study, vm::back, vm::reveal, vm::rate)
@@ -98,12 +108,14 @@ fun DecksScreen(
     onCards: (DeckSummary) -> Unit,
     onExport: () -> Unit,
     onImport: () -> Unit,
+    onSettings: () -> Unit,
 ) {
     var name by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         TopBar("Flashcards") {
             EButton("Import", onImport)
             EButton("Export", onExport)
+            EButton("Settings", onSettings)
         }
         Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -125,6 +137,36 @@ fun DecksScreen(
             }
         }
         }
+    }
+}
+
+@Composable
+fun SettingsScreen(
+    rawInkEnabled: Boolean,
+    onRawInkChange: (Boolean) -> Unit,
+    diag: String,
+    onBack: () -> Unit,
+) {
+    Column(
+        Modifier.fillMaxSize().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        TopBar("Settings", onBack)
+        EText("Boox raw ink", size = 20.sp, bold = true)
+        EText(
+            "Uses the Onyx pen path in the card editor for native low-latency ink. " +
+                "Boox devices only; other devices always use the standard canvas. " +
+                "If raw ink fails to start, the editor falls back automatically.",
+        )
+        EButton(
+            "Raw ink: ${if (rawInkEnabled) "on" else "off"}",
+            { onRawInkChange(!rawInkEnabled) },
+            filled = rawInkEnabled,
+        )
+        EText("Device: ${if (isOnyxDevice()) "Boox detected" else "not a Boox device"}")
+        EText(diag)
+        Spacer(Modifier.weight(1f))
+        EText("Version 0.2.0")
     }
 }
 
@@ -178,7 +220,14 @@ fun CardsScreen(
 }
 
 @Composable
-fun EditScreen(initial: CardEntity?, onBack: () -> Unit, onSave: (Ink, Ink) -> Unit, onDelete: () -> Unit) {
+fun EditScreen(
+    initial: CardEntity?,
+    onBack: () -> Unit,
+    onSave: (Ink, Ink) -> Unit,
+    onDelete: () -> Unit,
+    rawInkEnabled: Boolean = true,
+    onBooxDiag: (String) -> Unit = {},
+) {
     var front by remember { mutableStateOf(initial?.front?.toInk() ?: Ink()) }
     var back by remember { mutableStateOf(initial?.back?.toInk() ?: Ink()) }
     var side by remember { mutableIntStateOf(0) }
@@ -187,6 +236,8 @@ fun EditScreen(initial: CardEntity?, onBack: () -> Unit, onSave: (Ink, Ink) -> U
     var clearArmed by remember { mutableStateOf(false) }
     var discardArmed by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
+    var rawFailed by remember { mutableStateOf(false) }
+    val useRawInk = rawInkEnabled && !rawFailed && isOnyxDevice()
     val current = if (side == 0) front else back
     fun update(i: Ink) { if (side == 0) front = i else back = i; clearArmed = false; discardArmed = false }
     val dirty = front != (initial?.front?.toInk() ?: Ink()) || back != (initial?.back?.toInk() ?: Ink())
@@ -206,7 +257,19 @@ fun EditScreen(initial: CardEntity?, onBack: () -> Unit, onSave: (Ink, Ink) -> U
         BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
             val canvasWidth = minOf(maxWidth, maxHeight * current.aspect)
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                InkCanvas(current, Modifier.width(canvasWidth), editable = true, allowTouch = finger, onInkChange = { update(it) })
+                if (useRawInk) {
+                    BooxInkCanvas(
+                        current,
+                        Modifier.width(canvasWidth),
+                        onInkChange = { update(it) },
+                        onDiag = { diag ->
+                            onBooxDiag(diag)
+                            if ("FAILED" in diag || "error" in diag) rawFailed = true
+                        },
+                    )
+                } else {
+                    InkCanvas(current, Modifier.width(canvasWidth), editable = true, allowTouch = finger, onInkChange = { update(it) })
+                }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -236,6 +299,11 @@ fun EditScreen(initial: CardEntity?, onBack: () -> Unit, onSave: (Ink, Ink) -> U
 
 @Composable
 fun StudyScreen(state: StudyState?, onBack: () -> Unit, onReveal: () -> Unit, onRate: (Rating) -> Unit) {
+    // Quality refresh on page turn / reveal so ink ghosting clears (Boox only).
+    val view = LocalView.current
+    LaunchedEffect(state?.index, state?.revealed, state?.done) {
+        if (state != null) view.post { refreshEink(view) }
+    }
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         TopBar("Study", onBack) { if (state != null && !state.done) EText("${state.index + 1} / ${state.queue.size}", bold = true) }
         when {
