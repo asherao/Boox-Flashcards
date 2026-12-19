@@ -18,6 +18,13 @@ jobs:
         with: { distribution: temurin, java-version: "17" }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.9" }
+      # Keep one debug signing key across runs so test builds install
+      # over each other. Debug only; release tags use real secrets.
+      # If the cache expires (7+ days idle), uninstall once and reinstall.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: debug-keystore-v1
       - name: Restore signing key (release tags only)
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
