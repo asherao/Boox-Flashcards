@@ -51,7 +51,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Onyx raw ink in the editor; on by default, Boox-only at runtime. */
     var rawInkEnabled by mutableStateOf(prefs.getBoolean("rawInk", true)); private set
-    var booxDiag by mutableStateOf("Boox raw ink: not armed yet"); private set
+    var booxDiag by mutableStateOf("Boox raw ink: editor not opened yet this session"); private set
 
     fun updateRawInkEnabled(enabled: Boolean) {
         rawInkEnabled = enabled

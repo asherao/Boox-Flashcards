@@ -58,6 +58,7 @@ fun refreshEink(view: View) {
 fun BooxInkCanvas(
     ink: Ink,
     modifier: Modifier = Modifier,
+    armed: Boolean = true,
     onInkChange: (Ink) -> Unit,
     onDiag: (String) -> Unit,
 ) {
@@ -66,6 +67,7 @@ fun BooxInkCanvas(
         modifier = modifier.aspectRatio(ink.aspect),
         update = { view ->
             view.ink = ink
+            view.setArmed(armed)
             view.onStroke = { stroke -> onInkChange(ink.copy(strokes = ink.strokes + stroke)) }
             view.onErase = { points ->
                 val kept = ink.strokes.filter { stroke -> !strokeTouched(stroke, points) }
@@ -105,6 +107,22 @@ private class RawInkView(context: Context) : View(context) {
 
     private var helper: TouchHelper? = null
     private var armed = false
+    private var wantArmed = true
+
+    /**
+     * Raw ink captures the pen window-wide while armed, so controls outside
+     * the canvas stop receiving pen taps. Arm only in explicit writing mode.
+     */
+    fun setArmed(value: Boolean) {
+        if (wantArmed == value && (value == armed || !value)) return
+        wantArmed = value
+        if (value) post { arm() } else {
+            disarm()
+            reportDiag("disarmed")
+            invalidate()
+            rootView?.let { refreshEink(it) }
+        }
+    }
     private var scribbleOn = false
     private var strokesCommitted = 0
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -180,7 +198,7 @@ private class RawInkView(context: Context) : View(context) {
     }
 
     private fun arm() {
-        if (armed || width <= 0 || height <= 0 || !isShown) return
+        if (!wantArmed || armed || width <= 0 || height <= 0 || !isShown) return
         try {
             val h = helper ?: TouchHelper.create(this, TouchHelper.FEATURE_SF_TOUCH_RENDER, rawCallback)
                 .also { helper = it }

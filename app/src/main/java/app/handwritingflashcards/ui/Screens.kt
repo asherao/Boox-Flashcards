@@ -237,6 +237,7 @@ fun EditScreen(
     var discardArmed by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var rawFailed by remember { mutableStateOf(false) }
+    var writing by remember { mutableStateOf(false) }
     val useRawInk = rawInkEnabled && !rawFailed && isOnyxDevice()
     val current = if (side == 0) front else back
     fun update(i: Ink) { if (side == 0) front = i else back = i; clearArmed = false; discardArmed = false }
@@ -261,6 +262,7 @@ fun EditScreen(
                     BooxInkCanvas(
                         current,
                         Modifier.width(canvasWidth),
+                        armed = writing,
                         onInkChange = { update(it) },
                         onDiag = { diag ->
                             onBooxDiag(diag)
@@ -280,10 +282,17 @@ fun EditScreen(
                 enabled = !current.isEmpty,
             )
             EButton("Finger: ${if (finger) "on" else "off"}", { finger = !finger })
+            if (useRawInk) EButton(
+                if (writing) "Done writing" else "Write",
+                { writing = !writing },
+                filled = writing,
+            )
         }
         EText(
             when {
                 discardArmed -> "Unsaved ink. Tap Back again to discard it."
+                useRawInk && writing -> "Writing mode: pen draws, stylus end erases. Tap Done writing (finger) for controls."
+                useRawInk -> "Tap Write for native Boox ink. Both sides need some ink."
                 else -> "Write with the stylus, erase with the stylus end. Both sides need some ink."
             },
         )
