@@ -212,10 +212,9 @@ private class RawInkView(context: Context) : View(context) {
             h.setRawDrawingEnabled(true)
             armed = h.isRawDrawingCreated() && h.isRawDrawingInputEnabled() &&
                 h.isRawDrawingRenderEnabled()
-            if (armed) {
-                try { EpdController.enterScribbleMode(this); scribbleOn = true } catch (e: Throwable) {}
-                try { EpdController.setViewDefaultUpdateMode(this, UpdateMode.DU) } catch (e: Throwable) {}
-            }
+            // No scribble/DU mode: on a partial-screen canvas it froze the
+            // rest of the window (controls invisible, finger taps dead).
+            // Raw drawing alone still gives native pen latency.
             reportDiag(if (armed) "armed" else "FAILED")
         } catch (e: Throwable) {
             armed = false

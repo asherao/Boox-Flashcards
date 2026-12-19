@@ -245,7 +245,7 @@ fun EditScreen(
     fun guardedBack() {
         if (dirty && !discardArmed) discardArmed = true else onBack()
     }
-    BackHandler { guardedBack() }
+    BackHandler { if (writing) writing = false else guardedBack() }
 
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         TopBar(if (initial == null) "New card" else "Edit card", ::guardedBack) {
