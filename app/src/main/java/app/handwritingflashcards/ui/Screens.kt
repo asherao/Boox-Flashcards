@@ -56,7 +56,7 @@ fun App(vm: MainViewModel, onExport: () -> Unit, onImport: () -> Unit) {
                 )
                 Screen.Settings -> SettingsScreen(
                     rawInkEnabled = vm.rawInkEnabled,
-                    onRawInkChange = vm::setRawInkEnabled,
+                    onRawInkChange = vm::updateRawInkEnabled,
                     diag = vm.booxDiag,
                     onBack = vm::back,
                 )
@@ -79,7 +79,7 @@ fun App(vm: MainViewModel, onExport: () -> Unit, onImport: () -> Unit) {
                         onSave = { f, b -> vm.saveCard(s.deckId, s.cardId, f, b) },
                         onDelete = { s.cardId?.let(vm::deleteCard) },
                         rawInkEnabled = vm.rawInkEnabled,
-                        onBooxDiag = vm::setBooxDiag,
+                        onBooxDiag = vm::updateBooxDiag,
                     )
                 }
                 is Screen.Study -> StudyScreen(vm.study, vm::back, vm::reveal, vm::rate)

@@ -53,12 +53,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var rawInkEnabled by mutableStateOf(prefs.getBoolean("rawInk", true)); private set
     var booxDiag by mutableStateOf("Boox raw ink: not armed yet"); private set
 
-    fun setRawInkEnabled(enabled: Boolean) {
+    fun updateRawInkEnabled(enabled: Boolean) {
         rawInkEnabled = enabled
         prefs.edit().putBoolean("rawInk", enabled).apply()
     }
 
-    fun setBooxDiag(diag: String) {
+    fun updateBooxDiag(diag: String) {
         if (booxDiag != diag) booxDiag = diag
     }
     private val today = MutableStateFlow(epochDay())
