@@ -32,6 +32,17 @@ class DeckFileTest {
         assertThrows(IllegalArgumentException::class.java) { file(listOf(card(), card())).validate() }
     }
 
+    @Test fun rejectsMismatchedPressure() {
+        val bad = card().copy(
+            front = Ink(1.5f, listOf(InkStroke(listOf(0.1f, 0.1f, 0.2f, 0.2f), pr = listOf(0.5f)))),
+        )
+        assertThrows(IllegalArgumentException::class.java) { file(listOf(bad), version = 2).validate() }
+        val good = card().copy(
+            front = Ink(1.5f, listOf(InkStroke(listOf(0.1f, 0.1f, 0.2f, 0.2f), pr = listOf(0.5f, 0.9f)))),
+        )
+        file(listOf(good), version = 2).validate()
+    }
+
     @Test fun rejectsBadAspectAndEase() {
         assertThrows(IllegalArgumentException::class.java) { file(listOf(card(aspect = 0f))).validate() }
         assertThrows(IllegalArgumentException::class.java) { file(listOf(card(ease = 9.0))).validate() }

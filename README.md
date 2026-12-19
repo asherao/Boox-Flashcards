@@ -3,12 +3,12 @@
 Write flashcards by hand with a stylus, then study them with spaced repetition. Built first for e-ink tablets
 (Onyx Boox), and works on any Android 8.0+ device. Fully offline, no accounts, no tracking.
 
-> **Status: pre-release (v0.3.0).** No release APK has been published yet. v0.1.1 passed CI and was
+> **Status: pre-release (v0.4.0).** No release APK has been published yet. v0.1.1 passed CI and was
 > hardware-tested on a Boox device with all features working; v0.2.0 added the Boox raw-ink path
 > (pen response confirmed great on device).
 > Releases will appear under *GitHub Releases* as `handwriting-flashcards-v<version>-release.apk`.
 
-## Features (v0.3.0)
+## Features (v0.4.0)
 
 - Decks and cards; each card has a handwritten front and back.
 - Study sessions with four grades (Again / Hard / Good / Easy). Each button shows the next interval.
@@ -18,6 +18,8 @@ Write flashcards by hand with a stylus, then study them with spaced repetition. 
   pen hover over the card (or the Write button), with automatic fallback to the standard canvas if it
   cannot start. Toggle and diagnostics are in Settings.
 - Card rows flip front/back on tap, with an Edit button to open the editor.
+- Pen pressure shapes stroke width; pen width presets (S/M/L) and ink colors (black/blue/red/green)
+  in the editor. Deck format v2 carries pressure/width/color; v1 files still import.
 - Study page turns request a quality e-ink refresh on Boox to clear ghosting.
 - Decks can be renamed from the card list.
 - Import and export as a documented JSON file, for backups and for companion apps.
@@ -84,7 +86,7 @@ layer stay vendor-free, and the app still builds and runs on any Android 8.0+ de
 **The activity handles configuration changes itself.** Rotating the screen mid-card does not recreate the screen and
 lose unsaved ink.
 
-**English only in v0.3.x.** UI strings are inline for now. Moving them to resources for translation is on the roadmap.
+**English only in v0.4.x.** UI strings are inline for now. Moving them to resources for translation is on the roadmap.
 
 ## Companion apps
 
@@ -155,7 +157,6 @@ Without it, `assembleRelease` produces an unsigned APK, which Android will not i
 ## Roadmap
 
 - Handwriting recognition and search over decks
-- Pen width options
 - Deletion sync (tombstones) in the file format
 - FSRS as an alternative scheduler
 - Translatable strings, adaptive phone layout

@@ -15,7 +15,7 @@ data class DeckFile(
 ) {
     companion object {
         const val FORMAT = "handwriting-flashcards"
-        const val VERSION = 1
+        const val VERSION = 2
         const val MAX_DECKS = 1000
         const val MAX_CARDS = 100_000
         const val MAX_STROKES_PER_SIDE = 5000
@@ -61,6 +61,9 @@ private fun Ink.validateSide() {
             "That file has an invalid stroke."
         }
         require(stroke.p.all { it.isFinite() && it in -0.5f..1.5f }) { "That file has an invalid stroke." }
+        require(stroke.pr.isEmpty() || stroke.pr.size == stroke.p.size / 2) { "That file has an invalid stroke." }
+        require(stroke.pr.all { it.isFinite() && it in 0f..1f }) { "That file has an invalid stroke." }
+        require(stroke.w.isFinite() && stroke.w in 0.0005f..0.05f) { "That file has an invalid stroke." }
     }
 }
 

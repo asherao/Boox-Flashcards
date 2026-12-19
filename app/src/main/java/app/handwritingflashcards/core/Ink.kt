@@ -3,9 +3,25 @@ package app.handwritingflashcards.core
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-/** One pen stroke: flat list x0,y0,x1,y1,... Units are fractions of the card width (resolution independent). */
+/**
+ * One pen stroke: flat list x0,y0,x1,y1,... Units are fractions of the card
+ * width (resolution independent). [pr] is normalized pressure 0..1 per point
+ * (empty for strokes written before v0.4.0), [w] base width as a fraction of
+ * card width, [c] ARGB color.
+ */
 @Serializable
-data class InkStroke(val p: List<Float>)
+data class InkStroke(
+    val p: List<Float>,
+    val pr: List<Float> = emptyList(),
+    val w: Float = 0.005f,
+    val c: Int = 0xFF000000.toInt(),
+) {
+    /** Render width factor for point [i]: pressure shapes the line. */
+    fun widthAt(i: Int): Float {
+        val pressure = pr.getOrNull(i) ?: return w
+        return w * (0.45f + 1.1f * pressure.coerceIn(0f, 1f))
+    }
+}
 
 /** A handwritten card side. [aspect] is width / height. */
 @Serializable

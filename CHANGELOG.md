@@ -3,6 +3,14 @@
 All notable changes are documented here. Format based on [Keep a Changelog](https://keepachangelog.com/),
 versioning follows [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - Unreleased
+
+### Added
+- Pen pressure: strokes store normalized pressure per point and render with pressure-shaped width,
+  on both the Boox raw-ink path and the standard canvas.
+- Pen width presets (S/M/L) and ink colors (black/blue/red/green) in the editor.
+- Deck format v2 (pressure/width/color per stroke); v1 files still import, old strokes render as before.
+
 ## [0.3.0] - Unreleased
 
 ### Added

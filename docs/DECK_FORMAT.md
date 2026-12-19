@@ -1,4 +1,4 @@
-# Deck file format (v1)
+# Deck file format (v2)
 
 The `.json` file produced by **Export** and read by **Import**. Any companion app (Android phone, Windows, scripts)
 only needs to read and write this file to stay in sync. No server is involved.
@@ -6,7 +6,7 @@ only needs to read and write this file to stay in sync. No server is involved.
 ```json
 {
   "format": "handwriting-flashcards",
-  "version": 1,
+  "version": 2,
   "exportedAt": 1767225600000,
   "decks": [
     {
@@ -16,7 +16,7 @@ only needs to read and write this file to stay in sync. No server is involved.
       "cards": [
         {
           "id": "9f2e…uuid",
-          "front": { "aspect": 1.5, "strokes": [ { "p": [0.10, 0.20, 0.11, 0.22, 0.13, 0.25] } ] },
+          "front": { "aspect": 1.5, "strokes": [ { "p": [0.10, 0.20, 0.11, 0.22, 0.13, 0.25], "pr": [0.4, 0.6, 0.5], "w": 0.005, "c": -16777216 } ] },
           "back":  { "aspect": 1.5, "strokes": [] },
           "createdAt": 1767225000000,
           "updatedAt": 1767225000000,
@@ -44,6 +44,9 @@ only needs to read and write this file to stay in sync. No server is involved.
 | `intervalDays`, `ease`, `reps`, `lapses` | Scheduler state (see `Scheduler.kt`). `ease` is within 1.3 to 3.0. |
 | `aspect` | Side width ÷ height. |
 | `strokes[].p` | Flat `[x0, y0, x1, y1, …]`. Both axes are fractions of the **card width**, so `y` of the bottom edge is `1 / aspect`. |
+| `strokes[].pr` | Normalized pen pressure 0..1 per point (v2; omitted/empty in v1 files). Rendered width scales with pressure. |
+| `strokes[].w` | Base stroke width as a fraction of card width (v2; default 0.005). |
+| `strokes[].c` | Stroke color as a signed ARGB integer (v2; default black, -16777216). |
 
 ## Merge rules
 
@@ -51,4 +54,4 @@ only needs to read and write this file to stay in sync. No server is involved.
 - An incoming card replaces the local one only if its `updatedAt` is strictly newer.
 - Deck names are not overwritten once a deck exists locally.
 - Unknown extra fields must be ignored (forward compatibility).
-- Deletions are not propagated in v1 (there are no tombstones). See the roadmap.
+- Deletions are not propagated yet (there are no tombstones). See the roadmap.

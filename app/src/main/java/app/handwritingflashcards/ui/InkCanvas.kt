@@ -16,11 +16,8 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
@@ -39,11 +36,15 @@ fun InkCanvas(
     modifier: Modifier = Modifier,
     editable: Boolean = false,
     allowTouch: Boolean = false,
+    penWidth: Float = 0.005f,
+    penColor: Int = 0xFF000000.toInt(),
     onInkChange: (Ink) -> Unit = {},
 ) {
     var live by remember { mutableStateOf(emptyList<Float>()) }
     val latestInk by rememberUpdatedState(ink)
     val latestChange by rememberUpdatedState(onInkChange)
+    val latestWidth by rememberUpdatedState(penWidth)
+    val latestColor by rememberUpdatedState(penColor)
 
     val input = if (!editable) Modifier else Modifier.pointerInput(allowTouch) {
         awaitEachGesture {
@@ -75,7 +76,8 @@ fun InkCanvas(
                 if (kept.size != latestInk.strokes.size) latestChange(latestInk.copy(strokes = kept))
             }
             val pts = mutableListOf<Float>()
-            fun addPoint(pos: Offset, force: Boolean = false) {
+            val pressures = mutableListOf<Float>()
+            fun addPoint(pos: Offset, pressure: Float, force: Boolean = false) {
                 val p = norm(pos)
                 // Thin points: keep storage and e-ink redraw cost bounded.
                 if (!force && pts.size >= 2) {
@@ -84,8 +86,9 @@ fun InkCanvas(
                     if (dx * dx + dy * dy < 0.000004f) return
                 }
                 pts += p.x; pts += p.y
+                pressures += pressure.coerceIn(0f, 1f)
             }
-            if (erasing) eraseAt(down.position) else addPoint(down.position, force = true)
+            if (erasing) eraseAt(down.position) else addPoint(down.position, down.pressure, force = true)
             live = pts.toList()
             down.consume()
             var lastPos = down.position
@@ -96,17 +99,23 @@ fun InkCanvas(
                     change.historical.forEach { eraseAt(it.position) }
                     eraseAt(change.position)
                 } else {
-                    change.historical.forEach { addPoint(it.position) }
-                    addPoint(change.position)
+                    change.historical.forEach { addPoint(it.position, it.pressure) }
+                    addPoint(change.position, change.pressure)
                     live = pts.toList()
                 }
                 lastPos = change.position
                 change.consume()
             }
             if (!erasing) {
-                addPoint(lastPos, force = pts.size < 4)
+                addPoint(lastPos, pressures.lastOrNull() ?: 0.5f, force = pts.size < 4)
                 if (pts.isNotEmpty()) {
-                    latestChange(latestInk.copy(strokes = latestInk.strokes + InkStroke(pts.toList())))
+                    latestChange(
+                        latestInk.copy(
+                            strokes = latestInk.strokes + InkStroke(
+                                pts.toList(), pressures.toList(), latestWidth, latestColor,
+                            ),
+                        ),
+                    )
                 }
             }
             live = emptyList()
@@ -115,22 +124,29 @@ fun InkCanvas(
 
     Canvas(modifier.aspectRatio(ink.aspect).background(Color.White).border(2.dp, Color.Black).then(input)) {
         val w = size.width
-        val style = Stroke(width = w * 0.005f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        ink.strokes.forEach { drawPoints(it.p, w, style) }
-        if (live.isNotEmpty()) drawPoints(live, w, style)
+        ink.strokes.forEach { drawStroke(it, w) }
+        if (live.isNotEmpty()) drawStroke(InkStroke(live, w = penWidth, c = penColor), w)
     }
 }
 
-private fun DrawScope.drawPoints(p: List<Float>, w: Float, style: Stroke) {
+private fun DrawScope.drawStroke(stroke: InkStroke, w: Float) {
+    val p = stroke.p
     if (p.size < 2) return
+    val color = Color(stroke.c)
     if (p.size < 4) {
-        drawCircle(Color.Black, style.width, Offset(p[0] * w, p[1] * w))
+        drawCircle(color, stroke.widthAt(0) * w, Offset(p[0] * w, p[1] * w))
         return
     }
-    val path = Path().apply {
-        moveTo(p[0] * w, p[1] * w)
-        var i = 2
-        while (i + 1 < p.size) { lineTo(p[i] * w, p[i + 1] * w); i += 2 }
+    // Segment by segment so pressure can shape the width along the stroke.
+    var i = 0
+    while (i + 3 < p.size) {
+        drawLine(
+            color,
+            Offset(p[i] * w, p[i + 1] * w),
+            Offset(p[i + 2] * w, p[i + 3] * w),
+            strokeWidth = stroke.widthAt(i / 2) * w,
+            cap = StrokeCap.Round,
+        )
+        i += 2
     }
-    drawPath(path, Color.Black, style = style)
 }

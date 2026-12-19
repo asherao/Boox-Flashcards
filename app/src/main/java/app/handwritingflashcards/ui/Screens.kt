@@ -167,7 +167,7 @@ fun SettingsScreen(
         EText("Device: ${if (isOnyxDevice()) "Boox detected" else "not a Boox device"}")
         EText(diag)
         Spacer(Modifier.weight(1f))
-        EText("Version 0.3.0")
+        EText("Version 0.4.0")
     }
 }
 
@@ -248,6 +248,8 @@ fun EditScreen(
     var rawFailed by remember { mutableStateOf(false) }
     var writing by remember { mutableStateOf(false) }
     var hoverArmed by remember { mutableStateOf(false) }
+    var penWidth by remember { mutableStateOf(0.005f) }
+    var penColor by remember { mutableStateOf(0xFF000000.toInt()) }
     val useRawInk = rawInkEnabled && !rawFailed && isOnyxDevice()
     val current = if (side == 0) front else back
     fun update(i: Ink) { if (side == 0) front = i else back = i; clearArmed = false; discardArmed = false }
@@ -277,6 +279,8 @@ fun EditScreen(
                         current,
                         Modifier.width(canvasWidth),
                         armed = writing || hoverArmed,
+                        penWidth = penWidth,
+                        penColor = penColor,
                         onInkChange = { update(it) },
                         onDiag = { diag ->
                             onBooxDiag(diag)
@@ -286,8 +290,22 @@ fun EditScreen(
                         onHover = { inside -> hoverArmed = inside },
                     )
                 } else {
-                    InkCanvas(current, Modifier.width(canvasWidth), editable = true, allowTouch = finger, onInkChange = { update(it) })
+                    InkCanvas(current, Modifier.width(canvasWidth), editable = true, allowTouch = finger, penWidth = penWidth, penColor = penColor, onInkChange = { update(it) })
                 }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            EText("Pen:")
+            listOf("S" to 0.003f, "M" to 0.005f, "L" to 0.0085f).forEach { (label, w) ->
+                EButton(label, { penWidth = w }, filled = penWidth == w)
+            }
+            listOf(
+                "Black" to 0xFF000000.toInt(),
+                "Blue" to 0xFF1D4ED8.toInt(),
+                "Red" to 0xFFB91C1C.toInt(),
+                "Green" to 0xFF15803D.toInt(),
+            ).forEach { (label, c) ->
+                EButton(label, { penColor = c }, filled = penColor == c)
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

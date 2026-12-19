@@ -4,7 +4,6 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
@@ -59,6 +58,8 @@ fun BooxInkCanvas(
     ink: Ink,
     modifier: Modifier = Modifier,
     armed: Boolean = true,
+    penWidth: Float = 0.005f,
+    penColor: Int = 0xFF000000.toInt(),
     onInkChange: (Ink) -> Unit,
     onDiag: (String) -> Unit,
     onUndoGesture: () -> Unit = {},
@@ -69,6 +70,7 @@ fun BooxInkCanvas(
         modifier = modifier.aspectRatio(ink.aspect),
         update = { view ->
             view.ink = ink
+            view.setPen(penWidth, penColor)
             view.setArmed(armed)
             view.onStroke = { stroke -> onInkChange(ink.copy(strokes = ink.strokes + stroke)) }
             view.onErase = { points ->
@@ -141,6 +143,17 @@ private class RawInkView(context: Context) : View(context) {
         return super.onTouchEvent(event)
     }
 
+    private var penWidth = 0.005f
+    private var penColor = 0xFF000000.toInt()
+
+    /** Pen settings apply at activation, so a change re-arms. */
+    fun setPen(width: Float, color: Int) {
+        if (penWidth == width && penColor == color) return
+        penWidth = width
+        penColor = color
+        if (armed) { disarm(); post { arm() } }
+    }
+
     private var helper: TouchHelper? = null
     private var armed = false
     private var wantArmed = true
@@ -186,26 +199,25 @@ private class RawInkView(context: Context) : View(context) {
         canvas.drawColor(Color.WHITE)
         val w = width.toFloat()
         if (w <= 0f) return
-        inkPaint.strokeWidth = w * 0.005f
-        for (stroke in ink.strokes) drawStroke(canvas, stroke.p, w)
+        for (stroke in ink.strokes) drawStroke(canvas, stroke, w)
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), borderPaint)
     }
 
-    private fun drawStroke(canvas: Canvas, p: List<Float>, w: Float) {
+    private fun drawStroke(canvas: Canvas, stroke: InkStroke, w: Float) {
+        val p = stroke.p
         if (p.size < 2) return
+        inkPaint.color = stroke.c
+        dotPaint.color = stroke.c
         if (p.size < 4) {
-            canvas.drawCircle(p[0] * w, p[1] * w, inkPaint.strokeWidth, dotPaint)
+            canvas.drawCircle(p[0] * w, p[1] * w, stroke.widthAt(0) * w, dotPaint)
             return
         }
-        val path = Path().apply {
-            moveTo(p[0] * w, p[1] * w)
-            var i = 2
-            while (i + 1 < p.size) {
-                lineTo(p[i] * w, p[i + 1] * w)
-                i += 2
-            }
+        var i = 0
+        while (i + 3 < p.size) {
+            inkPaint.strokeWidth = stroke.widthAt(i / 2) * w
+            canvas.drawLine(p[i] * w, p[i + 1] * w, p[i + 2] * w, p[i + 3] * w, inkPaint)
+            i += 2
         }
-        canvas.drawPath(path, inkPaint)
     }
 
     override fun onAttachedToWindow() {
@@ -266,8 +278,8 @@ private class RawInkView(context: Context) : View(context) {
     private fun applyConfig(h: TouchHelper) {
         // Limit rect is view-relative (Onyx demo contract), not screen coords.
         h.setLimitRect(Rect(0, 0, width, height), ArrayList())
-        h.setStrokeWidth((width * 0.005f).coerceAtLeast(1f))
-        h.setStrokeColor(Color.BLACK)
+        h.setStrokeWidth((width * penWidth).coerceAtLeast(1f))
+        h.setStrokeColor(penColor)
         h.setStrokeStyle(TouchHelper.STROKE_STYLE_PENCIL)
     }
 
@@ -362,9 +374,34 @@ private class RawInkView(context: Context) : View(context) {
     private fun emitStroke(points: List<TouchPoint>) {
         val flat = normalize(points)
         if (flat.isEmpty()) return
+        val maxPressure = try {
+            val m = EpdController.getMaxTouchPressure(); if (m > 0f) m else 4096f
+        } catch (e: Throwable) { 4096f }
+        // normalize() thins points; pressure list must match kept points.
+        val kept = keptPoints(points)
+        val pressures = kept.map { (it.pressure / maxPressure).coerceIn(0f, 1f) }
         strokesCommitted++
-        onStroke?.invoke(InkStroke(flat))
+        onStroke?.invoke(InkStroke(flat, pressures, penWidth, penColor))
         reportDiag("armed")
+    }
+
+    /** Points surviving the same thinning normalize() applies. */
+    private fun keptPoints(points: List<TouchPoint>): List<TouchPoint> {
+        val w = width.toFloat()
+        if (w <= 0f) return emptyList()
+        val maxY = 1f / ink.aspect
+        val kept = ArrayList<TouchPoint>()
+        var lastX = 0f; var lastY = 0f
+        for (p in points) {
+            val x = (p.x / w).coerceIn(0f, 1f)
+            val y = (p.y / w).coerceIn(0f, maxY)
+            if (kept.isNotEmpty()) {
+                val dx = x - lastX; val dy = y - lastY
+                if (dx * dx + dy * dy < 0.000004f && p !== points.last()) continue
+            }
+            kept.add(p); lastX = x; lastY = y
+        }
+        return kept
     }
 
     private fun emitErase(points: List<TouchPoint>) {
