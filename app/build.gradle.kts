@@ -29,6 +29,9 @@ android {
         targetSdk = 34
         versionCode = vMajor * 10000 + vMinor * 100 + vPatch
         versionName = appVersion
+        // Boox devices are arm64; shipping x86/armeabi native libs bloats
+        // the APK and the Boox installer hangs extracting them.
+        ndk { abiFilters += "arm64-v8a" }
     }
 
     signingConfigs {
