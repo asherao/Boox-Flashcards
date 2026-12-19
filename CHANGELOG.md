@@ -10,6 +10,8 @@ versioning follows [Semantic Versioning](https://semver.org/).
   on both the Boox raw-ink path and the standard canvas.
 - Pen width presets (S/M/L) and ink colors (black/blue/red/green) in the editor.
 - Deck format v2 (pressure/width/color per stroke); v1 files still import, old strokes render as before.
+- Pressure calibration in Settings: Light press / Hard press pads capture your limits with a readout;
+  stroke width maps between them.
 
 ## [0.3.0] - Unreleased
 

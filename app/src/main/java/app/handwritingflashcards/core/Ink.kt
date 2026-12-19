@@ -16,10 +16,15 @@ data class InkStroke(
     val w: Float = 0.005f,
     val c: Int = 0xFF000000.toInt(),
 ) {
-    /** Render width factor for point [i]: pressure shapes the line. */
-    fun widthAt(i: Int): Float {
+    /**
+     * Render width for point [i]: pressure shapes the line, mapped between
+     * the user's calibrated light/hard limits.
+     */
+    fun widthAt(i: Int, light: Float = 0.1f, hard: Float = 0.9f): Float {
         val pressure = pr.getOrNull(i) ?: return w
-        return w * (0.45f + 1.1f * pressure.coerceIn(0f, 1f))
+        val span = (hard - light).coerceAtLeast(0.05f)
+        val t = ((pressure - light) / span).coerceIn(0f, 1f)
+        return w * (0.45f + 1.1f * t)
     }
 }
 

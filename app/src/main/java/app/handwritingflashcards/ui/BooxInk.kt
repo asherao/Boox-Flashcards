@@ -60,6 +60,8 @@ fun BooxInkCanvas(
     armed: Boolean = true,
     penWidth: Float = 0.005f,
     penColor: Int = 0xFF000000.toInt(),
+    pressureLight: Float = 0.1f,
+    pressureHard: Float = 0.9f,
     onInkChange: (Ink) -> Unit,
     onDiag: (String) -> Unit,
     onUndoGesture: () -> Unit = {},
@@ -71,6 +73,8 @@ fun BooxInkCanvas(
         update = { view ->
             view.ink = ink
             view.setPen(penWidth, penColor)
+            view.pressureLight = pressureLight
+            view.pressureHard = pressureHard
             view.setArmed(armed)
             view.onStroke = { stroke -> onInkChange(ink.copy(strokes = ink.strokes + stroke)) }
             view.onErase = { points ->
@@ -143,6 +147,8 @@ private class RawInkView(context: Context) : View(context) {
         return super.onTouchEvent(event)
     }
 
+    var pressureLight = 0.1f
+    var pressureHard = 0.9f
     private var penWidth = 0.005f
     private var penColor = 0xFF000000.toInt()
 
@@ -209,12 +215,12 @@ private class RawInkView(context: Context) : View(context) {
         inkPaint.color = stroke.c
         dotPaint.color = stroke.c
         if (p.size < 4) {
-            canvas.drawCircle(p[0] * w, p[1] * w, stroke.widthAt(0) * w, dotPaint)
+            canvas.drawCircle(p[0] * w, p[1] * w, stroke.widthAt(0, pressureLight, pressureHard) * w, dotPaint)
             return
         }
         var i = 0
         while (i + 3 < p.size) {
-            inkPaint.strokeWidth = stroke.widthAt(i / 2) * w
+            inkPaint.strokeWidth = stroke.widthAt(i / 2, pressureLight, pressureHard) * w
             canvas.drawLine(p[i] * w, p[i + 1] * w, p[i + 2] * w, p[i + 3] * w, inkPaint)
             i += 2
         }

@@ -19,7 +19,8 @@ Write flashcards by hand with a stylus, then study them with spaced repetition. 
   cannot start. Toggle and diagnostics are in Settings.
 - Card rows flip front/back on tap, with an Edit button to open the editor.
 - Pen pressure shapes stroke width; pen width presets (S/M/L) and ink colors (black/blue/red/green)
-  in the editor. Deck format v2 carries pressure/width/color; v1 files still import.
+  in the editor. Settings has Light/Hard press calibration pads with readouts. Deck format v2 carries
+  pressure/width/color; v1 files still import.
 - Study page turns request a quality e-ink refresh on Boox to clear ghosting.
 - Decks can be renamed from the card list.
 - Import and export as a documented JSON file, for backups and for companion apps.

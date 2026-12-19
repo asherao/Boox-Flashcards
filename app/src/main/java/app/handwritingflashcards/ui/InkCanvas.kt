@@ -38,6 +38,8 @@ fun InkCanvas(
     allowTouch: Boolean = false,
     penWidth: Float = 0.005f,
     penColor: Int = 0xFF000000.toInt(),
+    pressureLight: Float = 0.1f,
+    pressureHard: Float = 0.9f,
     onInkChange: (Ink) -> Unit = {},
 ) {
     var live by remember { mutableStateOf(emptyList<Float>()) }
@@ -99,7 +101,7 @@ fun InkCanvas(
                     change.historical.forEach { eraseAt(it.position) }
                     eraseAt(change.position)
                 } else {
-                    change.historical.forEach { addPoint(it.position, it.pressure) }
+                    change.historical.forEach { addPoint(it.position, change.pressure) }
                     addPoint(change.position, change.pressure)
                     live = pts.toList()
                 }
@@ -124,17 +126,17 @@ fun InkCanvas(
 
     Canvas(modifier.aspectRatio(ink.aspect).background(Color.White).border(2.dp, Color.Black).then(input)) {
         val w = size.width
-        ink.strokes.forEach { drawStroke(it, w) }
-        if (live.isNotEmpty()) drawStroke(InkStroke(live, w = penWidth, c = penColor), w)
+        ink.strokes.forEach { drawStroke(it, w, pressureLight, pressureHard) }
+        if (live.isNotEmpty()) drawStroke(InkStroke(live, w = penWidth, c = penColor), w, pressureLight, pressureHard)
     }
 }
 
-private fun DrawScope.drawStroke(stroke: InkStroke, w: Float) {
+private fun DrawScope.drawStroke(stroke: InkStroke, w: Float, light: Float, hard: Float) {
     val p = stroke.p
     if (p.size < 2) return
     val color = Color(stroke.c)
     if (p.size < 4) {
-        drawCircle(color, stroke.widthAt(0) * w, Offset(p[0] * w, p[1] * w))
+        drawCircle(color, stroke.widthAt(0, light, hard) * w, Offset(p[0] * w, p[1] * w))
         return
     }
     // Segment by segment so pressure can shape the width along the stroke.
@@ -144,7 +146,7 @@ private fun DrawScope.drawStroke(stroke: InkStroke, w: Float) {
             color,
             Offset(p[i] * w, p[i + 1] * w),
             Offset(p[i + 2] * w, p[i + 3] * w),
-            strokeWidth = stroke.widthAt(i / 2) * w,
+            strokeWidth = stroke.widthAt(i / 2, light, hard) * w,
             cap = StrokeCap.Round,
         )
         i += 2

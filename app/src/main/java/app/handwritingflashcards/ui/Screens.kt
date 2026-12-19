@@ -2,6 +2,9 @@ package app.handwritingflashcards.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -23,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.text.style.TextAlign
@@ -59,6 +63,10 @@ fun App(vm: MainViewModel, onExport: () -> Unit, onImport: () -> Unit) {
                     rawInkEnabled = vm.rawInkEnabled,
                     onRawInkChange = vm::updateRawInkEnabled,
                     diag = vm.booxDiag,
+                    pressureLight = vm.pressureLight,
+                    pressureHard = vm.pressureHard,
+                    onPressureLight = vm::updatePressureLight,
+                    onPressureHard = vm::updatePressureHard,
                     onBack = vm::back,
                 )
                 is Screen.Cards -> {
@@ -81,6 +89,8 @@ fun App(vm: MainViewModel, onExport: () -> Unit, onImport: () -> Unit) {
                         onDelete = { s.cardId?.let(vm::deleteCard) },
                         rawInkEnabled = vm.rawInkEnabled,
                         onBooxDiag = vm::updateBooxDiag,
+                        pressureLight = vm.pressureLight,
+                        pressureHard = vm.pressureHard,
                     )
                 }
                 is Screen.Study -> StudyScreen(vm.study, vm::back, vm::reveal, vm::rate)
@@ -146,6 +156,10 @@ fun SettingsScreen(
     rawInkEnabled: Boolean,
     onRawInkChange: (Boolean) -> Unit,
     diag: String,
+    pressureLight: Float,
+    pressureHard: Float,
+    onPressureLight: (Float) -> Unit,
+    onPressureHard: (Float) -> Unit,
     onBack: () -> Unit,
 ) {
     Column(
@@ -166,8 +180,46 @@ fun SettingsScreen(
         )
         EText("Device: ${if (isOnyxDevice()) "Boox detected" else "not a Boox device"}")
         EText(diag)
+        EText("Pressure calibration", size = 20.sp, bold = true)
+        EText(
+            "Press each pad with the pen: Light with your lightest writing pressure, " +
+                "Hard with your firmest. Stroke width maps between your limits.",
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            PressurePad("Light press", pressureLight, Modifier.weight(1f), onPressureLight)
+            PressurePad("Hard press", pressureHard, Modifier.weight(1f), onPressureHard)
+        }
         Spacer(Modifier.weight(1f))
         EText("Version 0.4.0")
+    }
+}
+
+@Composable
+private fun PressurePad(label: String, value: Float, modifier: Modifier, onCapture: (Float) -> Unit) {
+    Box(
+        modifier
+            .height(96.dp)
+            .border(2.dp, Eink.Black)
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    var peak = down.pressure
+                    down.consume()
+                    while (true) {
+                        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                        if (change.pressure > peak) peak = change.pressure
+                        change.consume()
+                        if (!change.pressed) break
+                    }
+                    onCapture(peak.coerceIn(0f, 1f))
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            EText(label, bold = true)
+            EText("${(value * 100).toInt()}%")
+        }
     }
 }
 
@@ -236,6 +288,8 @@ fun EditScreen(
     onDelete: () -> Unit,
     rawInkEnabled: Boolean = true,
     onBooxDiag: (String) -> Unit = {},
+    pressureLight: Float = 0.1f,
+    pressureHard: Float = 0.9f,
 ) {
     var front by remember { mutableStateOf(initial?.front?.toInk() ?: Ink()) }
     var back by remember { mutableStateOf(initial?.back?.toInk() ?: Ink()) }
@@ -281,6 +335,8 @@ fun EditScreen(
                         armed = writing || hoverArmed,
                         penWidth = penWidth,
                         penColor = penColor,
+                        pressureLight = pressureLight,
+                        pressureHard = pressureHard,
                         onInkChange = { update(it) },
                         onDiag = { diag ->
                             onBooxDiag(diag)
@@ -290,7 +346,7 @@ fun EditScreen(
                         onHover = { inside -> hoverArmed = inside },
                     )
                 } else {
-                    InkCanvas(current, Modifier.width(canvasWidth), editable = true, allowTouch = finger, penWidth = penWidth, penColor = penColor, onInkChange = { update(it) })
+                    InkCanvas(current, Modifier.width(canvasWidth), editable = true, allowTouch = finger, penWidth = penWidth, penColor = penColor, pressureLight = pressureLight, pressureHard = pressureHard, onInkChange = { update(it) })
                 }
             }
         }

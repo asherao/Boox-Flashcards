@@ -58,6 +58,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         prefs.edit().putBoolean("rawInk", enabled).apply()
     }
 
+    /** Calibrated pen pressure limits, normalized 0..1. */
+    var pressureLight by mutableStateOf(prefs.getFloat("pressureLight", 0.1f)); private set
+    var pressureHard by mutableStateOf(prefs.getFloat("pressureHard", 0.9f)); private set
+
+    fun updatePressureLight(value: Float) {
+        pressureLight = value.coerceIn(0f, 0.95f)
+        prefs.edit().putFloat("pressureLight", pressureLight).apply()
+    }
+
+    fun updatePressureHard(value: Float) {
+        pressureHard = value.coerceIn(0.05f, 1f)
+        prefs.edit().putFloat("pressureHard", pressureHard).apply()
+    }
+
     fun updateBooxDiag(diag: String) {
         if (booxDiag != diag) booxDiag = diag
     }
